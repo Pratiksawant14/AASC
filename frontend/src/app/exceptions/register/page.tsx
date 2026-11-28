@@ -1,0 +1,157 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+"use client";
+
+import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { createSupplierDelayException, fetchSuppliers } from '@/lib/api';
+import Link from 'next/link';
+
+export default function RegisterExceptionPage() {
+  const router = useRouter();
+  const [suppliers, setSuppliers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [formData, setFormData] = useState({
+    title: '',
+    supplier_id: '',
+    purchase_order_id: '',
+    delay_days: '',
+    severity: 'Medium',
+    priority: 'P2',
+    reason: '',
+    description: ''
+  });
+
+  useEffect(() => {
+    fetchSuppliers().then(setSuppliers).catch(console.error);
+  }, []);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    
+    try {
+      const payload = {
+        ...formData,
+        delay_days: parseInt(formData.delay_days, 10)
+      };
+      const res = await createSupplierDelayException(payload);
+      router.push(`/exceptions/${res.id}`);
+    } catch (err) {
+      setError("Failed to create exception. Please ensure the backend is running and try again.");
+      setLoading(false);
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    setFormData(prev => ({ ...prev, [e.target.name]: e.target.value }));
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-6">
+      <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
+        <Link href="/exceptions" className="hover:text-indigo-600">Exceptions</Link>
+        <span>/</span>
+        <span className="text-slate-900">Register Supplier Delay</span>
+      </div>
+
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">Register Supplier Delay</h1>
+        <p className="text-slate-500 mt-1">Record a new supply chain disruption for analysis.</p>
+      </div>
+
+      <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
+        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+          {error && <div className="p-4 bg-red-50 text-red-600 border border-red-200 rounded-md text-sm">{error}</div>}
+          
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2">Core Details</h3>
+            
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Exception Title *</label>
+              <input required name="title" value={formData.title} onChange={handleChange} className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="e.g., Late shipment of microcontrollers" />
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Supplier *</label>
+                <select required name="supplier_id" value={formData.supplier_id} onChange={handleChange} className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+                  <option value="">Select a supplier</option>
+                  {suppliers.map((s: any) => (
+                    <option key={s.id} value={s.id}>{s.name} ({s.id})</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Purchase Order ID *</label>
+                <input required name="purchase_order_id" value={formData.purchase_order_id} onChange={handleChange} className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="e.g., PO-5921" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Delay Duration (Days) *</label>
+                <input required type="number" min="1" name="delay_days" value={formData.delay_days} onChange={handleChange} className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="e.g., 7" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Primary Reason *</label>
+                <select required name="reason" value={formData.reason} onChange={handleChange} className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+                  <option value="">Select a reason</option>
+                  <option value="Component shortage">Component shortage</option>
+                  <option value="Logistics/Transport delay">Logistics/Transport delay</option>
+                  <option value="Customs issue">Customs issue</option>
+                  <option value="Production capacity">Production capacity issue</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2">Classification</h3>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Severity</label>
+                <select name="severity" value={formData.severity} onChange={handleChange} className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                  <option value="Critical">Critical</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Priority</label>
+                <select name="priority" value={formData.priority} onChange={handleChange} className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500">
+                  <option value="P1">P1 - Urgent</option>
+                  <option value="P2">P2 - High</option>
+                  <option value="P3">P3 - Normal</option>
+                  <option value="P4">P4 - Low</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider border-b border-slate-100 pb-2">Additional Information</h3>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Notes / Description</label>
+              <textarea name="description" value={formData.description} onChange={handleChange} rows={4} className="w-full border border-slate-300 rounded-md px-3 py-2 text-sm focus:ring-indigo-500 focus:border-indigo-500" placeholder="Add any relevant context here..." />
+            </div>
+          </div>
+
+          <div className="pt-4 flex justify-end gap-3 border-t border-slate-200">
+            <Link href="/exceptions" className="px-4 py-2 border border-slate-300 text-slate-700 font-medium rounded-md hover:bg-slate-50 text-sm">
+              Cancel
+            </Link>
+            <button disabled={loading} type="submit" className="px-4 py-2 bg-indigo-600 text-white font-medium rounded-md hover:bg-indigo-700 text-sm disabled:opacity-50">
+              {loading ? 'Submitting...' : 'Register Exception'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
