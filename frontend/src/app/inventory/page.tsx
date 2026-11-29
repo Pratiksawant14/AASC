@@ -1,17 +1,21 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React from 'react';
+"use client";
+
+import React, { useEffect, useState } from 'react';
 import { fetchInventory } from '@/lib/api';
 import { DataTable } from '@/components/ui/DataTable';
 
-export default async function InventoryPage() {
-  let inventory = [];
-  let error = null;
+export default function InventoryPage() {
+  const [inventory, setInventory] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  try {
-    inventory = await fetchInventory();
-  } catch (e) {
-    error = "Unable to fetch inventory data.";
-  }
+  useEffect(() => {
+    fetchInventory()
+      .then(setInventory)
+      .catch(() => setError('Unable to fetch inventory data.'))
+      .finally(() => setLoading(false));
+  }, []);
 
   const columns = [
     { header: "Product ID", accessorKey: "product_id" },
@@ -19,8 +23,8 @@ export default async function InventoryPage() {
     { header: "Warehouse", accessorKey: "warehouse" },
     { header: "Current Stock", accessorKey: "current_stock" },
     { header: "Reorder Point", accessorKey: "reorder_point" },
-    { 
-      header: "Status", 
+    {
+      header: "Status",
       accessorKey: "status",
       cell: (item: any) => (
         <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
@@ -39,8 +43,10 @@ export default async function InventoryPage() {
         <h1 className="text-2xl font-bold text-slate-900">Inventory</h1>
         <p className="text-slate-500 mt-1">Monitor global stock positions and storage nodes.</p>
       </div>
-      
-      {error ? (
+
+      {loading ? (
+        <div className="p-6 text-center text-slate-500">Loading...</div>
+      ) : error ? (
         <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-md">{error}</div>
       ) : (
         <DataTable data={inventory} columns={columns} keyExtractor={(item) => item.id} />

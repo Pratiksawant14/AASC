@@ -1,25 +1,53 @@
-import React from 'react';
+/* eslint-disable @typescript-eslint/no-explicit-any */
+"use client";
+
+import React, { useEffect, useState } from 'react';
 import { fetchException, fetchExceptionContext, fetchAuditHistory } from '@/lib/api';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import ImpactAnalysis from './ImpactAnalysis';
 import ExecutionStatusPanel from './ExecutionStatusPanel';
 import AuditTimeline from './AuditTimeline';
 
-export default async function ExceptionDetailPage({ params }: { params: Promise<{ id: string }> | { id: string } }) {
-  let exception;
-  let context;
-  let auditHistory = [];
-  
-  try {
-    const resolvedParams = await params;
-    const exceptionId = resolvedParams.id;
-    
-    exception = await fetchException(exceptionId);
-    context = await fetchExceptionContext(exceptionId);
-    auditHistory = await fetchAuditHistory(exceptionId);
-  } catch (e) {
-    notFound();
+export default function ExceptionDetailPage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const exceptionId = params.id;
+
+  const [exception, setException] = useState<any>(null);
+  const [context, setContext] = useState<any>(null);
+  const [auditHistory, setAuditHistory] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFoundError, setNotFoundError] = useState(false);
+
+  useEffect(() => {
+    if (!exceptionId) return;
+    Promise.all([
+      fetchException(exceptionId),
+      fetchExceptionContext(exceptionId),
+      fetchAuditHistory(exceptionId),
+    ])
+      .then(([exc, ctx, audit]) => {
+        setException(exc);
+        setContext(ctx);
+        setAuditHistory(audit);
+      })
+      .catch(() => setNotFoundError(true))
+      .finally(() => setLoading(false));
+  }, [exceptionId]);
+
+  if (loading) {
+    return <div className="p-10 text-center text-slate-500">Loading exception...</div>;
+  }
+  if (notFoundError || !exception) {
+    return (
+      <div className="p-10 text-center">
+        <p className="text-slate-600 mb-4">Exception not found.</p>
+        <button onClick={() => router.push('/exceptions')} className="text-indigo-600 hover:text-indigo-800 font-medium">
+          Back to Exceptions
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -37,10 +65,7 @@ export default async function ExceptionDetailPage({ params }: { params: Promise<
           <div>
             <div className="flex items-center gap-3 mb-2">
               <h1 className="text-2xl font-bold text-slate-900">{exception.title}</h1>
-              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                exception.status === 'Open' ? 'bg-red-100 text-red-800' :
-                exception.status === 'Under Review' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-800'
-              }`}>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800">
                 {exception.status}
               </span>
             </div>
@@ -51,7 +76,7 @@ export default async function ExceptionDetailPage({ params }: { params: Promise<
             <div className="font-semibold text-slate-900">{exception.severity} • {exception.priority}</div>
           </div>
         </div>
-        
+
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
           <div className="space-y-6">
             <section>
@@ -67,14 +92,13 @@ export default async function ExceptionDetailPage({ params }: { params: Promise<
               </div>
             </section>
           </div>
-          
+
           <div className="space-y-6">
             <section>
               <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider mb-3">Timeline</h3>
               <div className="space-y-3 text-sm">
                 <div className="grid grid-cols-3"><span className="text-slate-500">Reported on:</span> <span className="col-span-2">{new Date(exception.created_at).toLocaleString()}</span></div>
-                <div className="grid grid-cols-3"><span className="text-slate-500">Original ETA:</span> <span className="col-span-2">{exception.original_delivery_date || 'N/A'}</span></div>
-                <div className="grid grid-cols-3"><span className="text-slate-500">Revised ETA:</span> <span className="col-span-2 font-medium">{exception.revised_delivery_date || 'N/A'}</span></div>
+                <div className="grid grid-cols-3"><span className="text-slate-500">Last Updated:</span> <span className="col-span-2">{new Date(exception.updated_at).toLocaleString()}</span></div>
               </div>
             </section>
           </div>
@@ -84,7 +108,6 @@ export default async function ExceptionDetailPage({ params }: { params: Promise<
       <ImpactAnalysis exceptionId={exception.id} context={context} exceptionStatus={exception.status} />
 
       <AuditTimeline events={auditHistory} />
-
     </div>
   );
 }

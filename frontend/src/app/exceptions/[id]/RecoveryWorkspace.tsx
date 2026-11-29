@@ -1,48 +1,64 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState } from 'react';
-import { generateRecoveryOptions, approveRecoveryOption } from '@/lib/api';
+import React, { useState, useEffect } from 'react';
+import { generateRecoveryOptions, approveRecoveryOption, rejectRecoveryOption } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 
-export default function RecoveryWorkspace({ exceptionId, exceptionStatus }: { exceptionId: string, exceptionStatus: string }) {
+const SETTLED_STATUSES = new Set(['Approved', 'Execution Prepared', 'Simulated', 'Executed', 'Rejected']);
+
+function formatCost(cost: number | null) {
+  if (cost === null || cost === undefined) return 'Unknown — no cost data available';
+  return `$${cost.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+}
+
+export default function RecoveryWorkspace({ exceptionId, exceptionStatus, onChanged }: { exceptionId: string; exceptionStatus: string; onChanged?: () => void }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [options, setOptions] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
-  
+
   const [selectedOption, setSelectedOption] = useState<any | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [approving, setApproving] = useState(false);
 
-  // If already executed, show a summary state instead
-  if (exceptionStatus === 'Action Executed') {
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [rejecting, setRejecting] = useState(false);
+
+  useEffect(() => {
+    if (exceptionStatus === 'Pending Approval' || exceptionStatus === 'Recommendation Ready' || SETTLED_STATUSES.has(exceptionStatus)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLoading(true);
+      generateRecoveryOptions(exceptionId)
+        .then((res) => setOptions(res.options))
+        .catch(() => setError('Failed to load recovery options.'))
+        .finally(() => setLoading(false));
+    }
+  }, [exceptionId, exceptionStatus]);
+
+  if (SETTLED_STATUSES.has(exceptionStatus) && exceptionStatus !== 'Approved' && exceptionStatus !== 'Execution Prepared') {
+    const isRejected = exceptionStatus === 'Rejected';
     return (
-      <div className="mt-8 bg-green-50 border border-green-200 rounded-lg p-6 flex items-start gap-4">
-        <svg className="h-6 w-6 text-green-600 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+      <div className={`mt-8 border rounded-lg p-6 flex items-start gap-4 ${isRejected ? 'bg-red-50 border-red-200' : 'bg-green-50 border-green-200'}`}>
+        <svg className={`h-6 w-6 mt-0.5 ${isRejected ? 'text-red-600' : 'text-green-600'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={isRejected ? 'M6 18L18 6M6 6l12 12' : 'M5 13l4 4L19 7'} />
         </svg>
         <div>
-          <h3 className="text-sm font-semibold text-green-900">Recovery Action Executed</h3>
-          <p className="text-sm text-green-700 mt-1">A recovery strategy has already been approved and recorded for this exception.</p>
+          <h3 className={`text-sm font-semibold ${isRejected ? 'text-red-900' : 'text-green-900'}`}>
+            {isRejected ? 'Recovery Option Rejected' : `Recovery Action: ${exceptionStatus}`}
+          </h3>
+          <p className={`text-sm mt-1 ${isRejected ? 'text-red-700' : 'text-green-700'}`}>
+            {isRejected
+              ? 'A planner rejected the proposed recovery option for this exception.'
+              : exceptionStatus === 'Simulated'
+                ? 'This recovery action was approved and recorded as a simulated execution — no live ERP integration exists yet.'
+                : 'A recovery strategy has been approved and recorded for this exception.'}
+          </p>
         </div>
       </div>
     );
   }
-
-  const handleGenerate = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await generateRecoveryOptions(exceptionId);
-      setOptions(res.options);
-    } catch (err: unknown) {
-      console.error(err);
-      setError("Failed to generate recovery options.");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleApprove = async () => {
     if (!selectedOption) return;
@@ -50,51 +66,65 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus }: { ex
     try {
       await approveRecoveryOption(exceptionId, selectedOption.id, `Selected strategy: ${selectedOption.title}`);
       setShowModal(false);
-      // Refresh the page to show the updated status
+      onChanged?.();
       router.refresh();
     } catch (err: unknown) {
       console.error(err);
-      setError("Failed to approve the recovery option.");
+      setError('Failed to approve the recovery option.');
       setApproving(false);
+    }
+  };
+
+  const handleReject = async () => {
+    if (!rejectionReason.trim()) return;
+    setRejecting(true);
+    try {
+      await rejectRecoveryOption(exceptionId, rejectionReason);
+      setShowRejectModal(false);
+      onChanged?.();
+      router.refresh();
+    } catch (err: unknown) {
+      console.error(err);
+      setError('Failed to reject the recovery option.');
+      setRejecting(false);
     }
   };
 
   return (
     <div className="mt-8 space-y-6">
-      {/* Generate Options Trigger */}
-      {options.length === 0 && !loading && (
-        <div className="flex justify-end pt-4 border-t border-slate-200">
-          <button 
-            onClick={handleGenerate}
-            className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-md hover:bg-slate-800 shadow-sm"
-          >
-            Generate Recovery Options
-          </button>
-        </div>
-      )}
-
       {loading && (
         <div className="text-center py-10 border-t border-slate-200">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-900 mx-auto mb-4"></div>
-          <p className="text-slate-600 font-medium animate-pulse text-sm">Evaluating operational constraints & generating strategies...</p>
+          <p className="text-slate-600 font-medium animate-pulse text-sm">Loading computed recovery options...</p>
         </div>
       )}
 
       {error && <p className="text-red-600 text-sm mt-4 text-right">{error}</p>}
 
-      {/* Comparison View */}
+      {!loading && options.length === 0 && (
+        <div className="bg-slate-50 border border-dashed border-slate-300 rounded-lg p-6 text-center text-sm text-slate-500">
+          No feasible recovery options could be generated from available operational data.
+        </div>
+      )}
+
       {options.length > 0 && (
         <div className="pt-8 border-t border-slate-200">
-          <h3 className="text-lg font-medium text-slate-900 mb-6">Compare Recovery Options</h3>
-          
+          <h3 className="text-lg font-medium text-slate-900 mb-1">Compare Recovery Options</h3>
+          <p className="text-xs text-slate-500 mb-6">
+            Every number below is either read directly from operational data or computed by a deterministic rule —
+            never invented by the AI. Fields marked &ldquo;unknown&rdquo; have no underlying data.
+          </p>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {options.map((opt) => (
-              <div 
-                key={opt.id} 
-                onClick={() => setSelectedOption(opt)}
-                className={`relative bg-white rounded-lg border-2 p-6 cursor-pointer transition-all ${
-                  selectedOption?.id === opt.id 
-                    ? 'border-indigo-600 shadow-md ring-1 ring-indigo-600' 
+              <div
+                key={opt.id}
+                onClick={() => exceptionStatus === 'Pending Approval' && setSelectedOption(opt)}
+                className={`relative bg-white rounded-lg border-2 p-6 transition-all ${
+                  exceptionStatus === 'Pending Approval' ? 'cursor-pointer' : 'cursor-default'
+                } ${
+                  selectedOption?.id === opt.id
+                    ? 'border-indigo-600 shadow-md ring-1 ring-indigo-600'
                     : 'border-slate-200 hover:border-slate-300 shadow-sm'
                 }`}
               >
@@ -108,43 +138,71 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus }: { ex
                 <div className="mb-4 pr-8">
                   <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">{opt.strategy}</span>
                   <h4 className="text-lg font-semibold text-slate-900 mt-1">{opt.title}</h4>
-                  <p className="text-sm text-slate-600 mt-2">{opt.description}</p>
+                  {opt.recommendation_explanation && (
+                    <p className="text-sm text-slate-600 mt-2">{opt.recommendation_explanation}</p>
+                  )}
                 </div>
-                
-                <div className="space-y-3 mb-6">
+
+                <div className="space-y-3 mb-4">
                   <div className="flex justify-between items-center text-sm border-b border-slate-100 pb-2">
-                    <span className="text-slate-500">Est. Recovery Time</span>
-                    <span className="font-medium">{opt.estimated_recovery_time}</span>
+                    <span className="text-slate-500">Est. Delivery</span>
+                    <span className="font-medium">{opt.estimated_delivery_date ? new Date(opt.estimated_delivery_date).toLocaleDateString() : 'Unknown'}</span>
                   </div>
                   <div className="flex justify-between items-center text-sm border-b border-slate-100 pb-2">
                     <span className="text-slate-500">Est. Cost</span>
-                    <span className="font-medium text-red-600">{opt.estimated_cost}</span>
+                    <span className={`font-medium ${opt.estimated_cost ? 'text-red-600' : 'text-slate-400 italic'}`}>{formatCost(opt.estimated_cost)}</span>
                   </div>
                   <div className="flex justify-between items-center text-sm border-b border-slate-100 pb-2">
                     <span className="text-slate-500">Feasibility</span>
                     <span className={`font-medium ${opt.feasibility === 'High' ? 'text-green-600' : 'text-amber-600'}`}>{opt.feasibility}</span>
                   </div>
+                  {opt.required_quantity != null && (
+                    <div className="flex justify-between items-center text-sm border-b border-slate-100 pb-2">
+                      <span className="text-slate-500">Quantity</span>
+                      <span className="font-medium">{opt.required_quantity} units</span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="text-sm">
-                  <span className="block font-medium text-slate-700 mb-1">Required Actions:</span>
-                  <ul className="list-disc list-inside text-slate-600 space-y-0.5">
-                    {opt.required_actions.map((act: string, idx: number) => <li key={idx}>{act}</li>)}
-                  </ul>
-                </div>
+                <p className="text-sm text-slate-700 mb-3">{opt.service_impact}</p>
+
+                {opt.assumptions?.length > 0 && (
+                  <div className="text-xs mb-2">
+                    <span className="block font-medium text-slate-700 mb-1">Assumptions:</span>
+                    <ul className="list-disc list-inside text-slate-500 space-y-0.5">
+                      {opt.assumptions.map((a: string, idx: number) => <li key={idx}>{a}</li>)}
+                    </ul>
+                  </div>
+                )}
+                {opt.risks?.length > 0 && (
+                  <div className="text-xs">
+                    <span className="block font-medium text-slate-700 mb-1">Risks:</span>
+                    <ul className="list-disc list-inside text-amber-700 space-y-0.5">
+                      {opt.risks.map((r: string, idx: number) => <li key={idx}>{r}</li>)}
+                    </ul>
+                  </div>
+                )}
               </div>
             ))}
           </div>
 
-          <div className="mt-8 flex justify-end">
-            <button 
-              disabled={!selectedOption}
-              onClick={() => setShowModal(true)}
-              className="px-6 py-2.5 bg-indigo-600 text-white font-medium rounded-md hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              Review & Approve Selected
-            </button>
-          </div>
+          {exceptionStatus === 'Pending Approval' && (
+            <div className="mt-8 flex justify-end gap-3">
+              <button
+                onClick={() => setShowRejectModal(true)}
+                className="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-medium rounded-md hover:bg-slate-50 text-sm"
+              >
+                Reject All Options
+              </button>
+              <button
+                disabled={!selectedOption}
+                onClick={() => setShowModal(true)}
+                className="px-6 py-2.5 bg-indigo-600 text-white font-medium rounded-md hover:bg-indigo-700 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Review & Approve Selected
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -152,7 +210,7 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus }: { ex
       {showModal && selectedOption && (
         <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center">
           <div className="fixed inset-0 bg-slate-900 bg-opacity-50 transition-opacity" onClick={() => !approving && setShowModal(false)}></div>
-          
+
           <div className="relative bg-white rounded-lg shadow-xl w-full max-w-lg p-6 overflow-hidden">
             <div className="flex items-center gap-3 mb-4">
               <div className="bg-amber-100 p-2 rounded-full">
@@ -162,37 +220,72 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus }: { ex
               </div>
               <h3 className="text-lg font-bold text-slate-900">Confirm Recovery Approval</h3>
             </div>
-            
+
             <p className="text-sm text-slate-600 mb-6">
-              You are approving the execution of the following recovery strategy. This action will be recorded in the audit log and the exception status will be updated to <span className="font-semibold">Action Executed</span>.
+              You are approving this recovery strategy. Since no live ERP integration is configured, this will be
+              recorded as a <span className="font-semibold">simulated</span> execution, never a real external transaction.
             </p>
 
             <div className="bg-slate-50 border border-slate-200 rounded-md p-4 mb-6">
               <h4 className="font-semibold text-slate-900 text-sm mb-1">{selectedOption.title}</h4>
               <p className="text-xs text-slate-500 uppercase tracking-wider mb-3">{selectedOption.strategy}</p>
-              
+
               <div className="space-y-2 text-sm">
-                <div className="grid grid-cols-3"><span className="text-slate-500">Est. Cost:</span><span className="col-span-2 font-medium">{selectedOption.estimated_cost}</span></div>
-                <div className="grid grid-cols-3"><span className="text-slate-500">Benefit:</span><span className="col-span-2">{selectedOption.expected_benefit}</span></div>
-                <div className="grid grid-cols-3"><span className="text-slate-500">Risks:</span><span className="col-span-2 text-red-600">{selectedOption.risks}</span></div>
+                <div className="grid grid-cols-3"><span className="text-slate-500">Est. Cost:</span><span className="col-span-2 font-medium">{formatCost(selectedOption.estimated_cost)}</span></div>
+                <div className="grid grid-cols-3"><span className="text-slate-500">Impact:</span><span className="col-span-2">{selectedOption.service_impact}</span></div>
               </div>
             </div>
 
             <div className="flex justify-end gap-3 mt-6">
-              <button 
+              <button
                 disabled={approving}
                 onClick={() => setShowModal(false)}
                 className="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-medium rounded-md hover:bg-slate-50 text-sm"
               >
                 Cancel
               </button>
-              <button 
+              <button
                 disabled={approving}
                 onClick={handleApprove}
                 className="px-4 py-2 bg-indigo-600 text-white font-medium rounded-md hover:bg-indigo-700 text-sm disabled:opacity-50 flex items-center gap-2"
               >
                 {approving && <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>}
                 {approving ? 'Approving...' : 'Confirm & Approve'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rejection Modal */}
+      {showRejectModal && (
+        <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center">
+          <div className="fixed inset-0 bg-slate-900 bg-opacity-50 transition-opacity" onClick={() => !rejecting && setShowRejectModal(false)}></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-lg p-6 overflow-hidden">
+            <h3 className="text-lg font-bold text-slate-900 mb-4">Reject Recovery Options</h3>
+            <p className="text-sm text-slate-600 mb-4">Explain why none of the proposed options are acceptable. This is recorded in the audit history.</p>
+            <textarea
+              value={rejectionReason}
+              onChange={(e) => setRejectionReason(e.target.value)}
+              rows={3}
+              className="w-full border border-slate-300 rounded-md p-2 text-sm mb-6"
+              placeholder="e.g. Reallocation would leave Frankfurt below safety stock for another customer commitment."
+            />
+            <div className="flex justify-end gap-3">
+              <button
+                disabled={rejecting}
+                onClick={() => setShowRejectModal(false)}
+                className="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-medium rounded-md hover:bg-slate-50 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                disabled={rejecting || !rejectionReason.trim()}
+                onClick={handleReject}
+                className="px-4 py-2 bg-red-600 text-white font-medium rounded-md hover:bg-red-700 text-sm disabled:opacity-50"
+              >
+                {rejecting ? 'Rejecting...' : 'Confirm Rejection'}
               </button>
             </div>
           </div>

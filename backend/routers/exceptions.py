@@ -1,27 +1,53 @@
-from fastapi import APIRouter, HTTPException
+from datetime import datetime, UTC
+
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from typing import Optional
-from datetime import datetime
-from data.seed import EXCEPTIONS, PURCHASE_ORDERS, SUPPLIERS, AUDIT_LOGS, INVENTORY
-import uuid
+from sqlalchemy.orm import Session
+
+from db.session import get_db
+from db.models import (
+    Exception_, Supplier, PurchaseOrder, ImpactAnalysis, RecoveryOption,
+    ApprovalRecord, ExecutionRecord, AgentExecutionLog, User, ExceptionStatus, ApprovalDecision,
+)
+from deps import get_current_user
+from services.audit import log_event
+from services.status_machine import validate_transition, InvalidStatusTransitionError
+from orchestration.graph import build_analysis_graph
+from orchestration.logging import persist as persist_agent_record
+from agents import execution_agent
+from llm.base import LLMError
 
 router = APIRouter()
 
-def log_audit_event(exception_id, event_type, title, description, actor="System", previous_status=None, new_status=None, meta=None):
-    event = {
-        "id": f"EVT-{len(AUDIT_LOGS) + 1000 + 1}",
-        "exception_id": exception_id,
-        "event_type": event_type,
-        "title": title,
-        "description": description,
-        "actor": actor,
-        "timestamp": datetime.utcnow().isoformat() + "Z",
-        "previous_status": previous_status,
-        "new_status": new_status,
-        "metadata": meta or {}
+
+def _exception_out(exc: Exception_) -> dict:
+    return {
+        "id": exc.id,
+        "title": exc.title,
+        "type": exc.type,
+        "supplier_id": exc.supplier_id,
+        "supplier_name": exc.supplier.name if exc.supplier else None,
+        "purchase_order_id": exc.purchase_order_id,
+        "status": exc.status,
+        "severity": exc.severity,
+        "priority": exc.priority,
+        "delay_days": exc.delay_days,
+        "reason": exc.reason,
+        "description": exc.description,
+        "selected_option_id": exc.selected_option_id,
+        "created_at": exc.created_at.isoformat() if exc.created_at else None,
+        "updated_at": exc.updated_at.isoformat() if exc.updated_at else None,
+        "is_sample_data": exc.is_sample_data,
     }
-    AUDIT_LOGS.append(event)
-    return event
+
+
+def _get_exception_or_404(db: Session, exception_id: str) -> Exception_:
+    exc = db.get(Exception_, exception_id)
+    if not exc:
+        raise HTTPException(status_code=404, detail="Exception not found")
+    return exc
+
 
 class ExceptionCreate(BaseModel):
     title: str
@@ -33,196 +59,387 @@ class ExceptionCreate(BaseModel):
     reason: str
     description: Optional[str] = None
 
+
 @router.get("/")
-async def list_exceptions():
-    return EXCEPTIONS
+async def list_exceptions(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    return [_exception_out(e) for e in db.query(Exception_).order_by(Exception_.created_at.desc()).all()]
+
 
 @router.get("/{exception_id}")
-async def get_exception(exception_id: str):
-    for exc in EXCEPTIONS:
-        if exc["id"] == exception_id:
-            return exc
-    raise HTTPException(status_code=404, detail="Exception not found")
+async def get_exception(exception_id: str, db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    return _exception_out(_get_exception_or_404(db, exception_id))
+
 
 @router.post("/supplier-delay")
-async def create_supplier_delay(data: ExceptionCreate):
-    supplier = next((s for s in SUPPLIERS if s["id"] == data.supplier_id), None)
-    
-    new_exc = {
-        "id": f"EXC-{len(EXCEPTIONS) + 1:03d}",
-        "title": data.title,
-        "type": "Supplier Delay",
-        "supplier_id": data.supplier_id,
-        "supplier_name": supplier["name"] if supplier else "Unknown",
-        "purchase_order_id": data.purchase_order_id,
-        "status": "Open",
-        "severity": data.severity,
-        "priority": data.priority,
-        "delay_days": data.delay_days,
-        "reason": data.reason,
-        "description": data.description,
-        "created_at": datetime.utcnow().isoformat() + "Z",
-        "updated_at": datetime.utcnow().isoformat() + "Z"
-    }
-    EXCEPTIONS.append(new_exc)
-    
-    log_audit_event(
-        exception_id=new_exc["id"],
-        event_type="exception_created",
-        title="Exception Registered",
-        description=new_exc["reason"],
-        actor="Planner (UI)",
-        new_status="Open"
+async def create_supplier_delay(
+    data: ExceptionCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    supplier = db.get(Supplier, data.supplier_id)
+    if not supplier:
+        raise HTTPException(status_code=404, detail=f"Supplier {data.supplier_id} not found")
+    po = db.get(PurchaseOrder, data.purchase_order_id)
+    if not po:
+        raise HTTPException(status_code=404, detail=f"Purchase order {data.purchase_order_id} not found")
+
+    exc = Exception_(
+        title=data.title,
+        type="Supplier Delay",
+        supplier_id=data.supplier_id,
+        purchase_order_id=data.purchase_order_id,
+        status=ExceptionStatus.DRAFT,
+        severity=data.severity,
+        priority=data.priority,
+        delay_days=data.delay_days,
+        reason=data.reason,
+        description=data.description,
+        created_by=user.id,
     )
-    
-    return new_exc
+    db.add(exc)
+    db.commit()
+
+    log_event(db, exc.id, actor=f"Planner ({user.name})", event_type="exception_created",
+              title="Exception Registered", description=exc.reason, new_status=exc.status)
+
+    return _exception_out(exc)
+
 
 @router.get("/{exception_id}/context")
-async def get_exception_context(exception_id: str):
-    exception = next((e for e in EXCEPTIONS if e["id"] == exception_id), None)
-    if not exception:
-        raise HTTPException(status_code=404, detail="Exception not found")
-        
-    po = next((p for p in PURCHASE_ORDERS if p["id"] == exception.get("purchase_order_id")), None)
-    supplier = next((s for s in SUPPLIERS if s["id"] == exception.get("supplier_id")), None)
-    
-    inventory = []
-    if po and "product_id" in po:
-        inventory = [inv for inv in INVENTORY if inv["product_id"] == po["product_id"]]
-        
+async def get_exception_context(
+    exception_id: str, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+):
+    exc = _get_exception_or_404(db, exception_id)
+    from agents.context_agent import build_context
+    context = build_context(db, exc)
+    return {"exception_id": exception_id, **context}
+
+
+@router.get("/{exception_id}/impact-analysis")
+async def get_impact_analysis(
+    exception_id: str, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+):
+    _get_exception_or_404(db, exception_id)
+    latest = (
+        db.query(ImpactAnalysis)
+        .filter(ImpactAnalysis.exception_id == exception_id)
+        .order_by(ImpactAnalysis.created_at.desc())
+        .first()
+    )
+    if not latest:
+        raise HTTPException(status_code=404, detail="No impact analysis has been run for this exception yet")
     return {
-        "exception_id": exception_id,
-        "purchase_order": po,
-        "supplier": supplier,
-        "affected_inventory": inventory
+        "executive_summary": latest.executive_summary,
+        "risk_assessment": latest.risk_assessment,
+        "shortage_units": latest.shortage_units,
+        "key_assumptions": latest.key_assumptions,
+        "planner_attention_points": latest.planner_attention_points,
+        "missing_information": latest.missing_information,
     }
 
+
 @router.post("/{exception_id}/analyze-impact")
-async def analyze_impact(exception_id: str):
-    exception = next((e for e in EXCEPTIONS if e["id"] == exception_id), None)
-    if not exception:
-        raise HTTPException(status_code=404, detail="Exception not found")
-        
-    # Simulate an AI generated structured response
-    import time
-    time.sleep(2) # Simulate LLM latency
-    
-    log_audit_event(
-        exception_id=exception_id,
-        event_type="impact_analyzed",
-        title="Impact Analysis Generated",
-        description="AI engine synthesized the supply chain graph and analyzed the impact.",
-        actor="AI Orchestrator",
-        previous_status=exception["status"],
-        new_status=exception["status"]
-    )
-    
+async def analyze_impact(
+    exception_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    exc = _get_exception_or_404(db, exception_id)
+
+    try:
+        validate_transition(exc.status, ExceptionStatus.ANALYSIS_IN_PROGRESS.value)
+    except InvalidStatusTransitionError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+    previous_status = exc.status
+    exc.status = ExceptionStatus.ANALYSIS_IN_PROGRESS
+    db.commit()
+
+    graph = build_analysis_graph(db, exc)
+    result = graph.invoke({})
+
+    for rec in result.get("agent_execution_records", []):
+        persist_agent_record(db, exception_id, rec)
+
+    if result.get("errors"):
+        validate_transition(exc.status, ExceptionStatus.FAILED.value)
+        exc.status = ExceptionStatus.FAILED
+        db.commit()
+        log_event(db, exception_id, actor="AI Orchestrator", event_type="analysis_failed",
+                  title="Impact Analysis Failed", description="; ".join(result["errors"]),
+                  previous_status=previous_status, new_status=exc.status)
+        raise HTTPException(status_code=502, detail={"message": "Analysis failed", "errors": result["errors"]})
+
+    impact = result.get("impact_analysis")
+    if impact:
+        db.add(ImpactAnalysis(
+            exception_id=exception_id,
+            executive_summary=impact["executive_summary"],
+            impacted_entities=[],
+            inventory_implications=None,
+            shortage_units=impact["shortage_units"],
+            risk_assessment=impact["risk_assessment"],
+            key_assumptions=impact["key_assumptions"],
+            planner_attention_points=impact["planner_attention_points"],
+            missing_information=result.get("warnings", []),
+            llm_provider=impact.get("llm_provider"),
+            llm_model=impact.get("llm_model"),
+            prompt_version=impact.get("prompt_version"),
+        ))
+
+    new_status = ExceptionStatus(result.get("approval_status", ExceptionStatus.RECOMMENDATION_READY.value))
+    validate_transition(exc.status, new_status.value)
+    exc.status = new_status
+    db.commit()
+
+    # Persist the recovery options computed in this same graph run so the follow-up
+    # /recovery-options call reads them back instead of re-running the whole pipeline
+    # (and burning another round of free-tier LLM calls).
+    saved_options = _persist_recovery_options(db, exception_id, result.get("recovery_options", []))
+
+    log_event(db, exception_id, actor="AI Orchestrator", event_type="impact_analyzed",
+              title="Impact Analysis Generated",
+              description="Multi-agent pipeline computed shortage figures deterministically and generated an LLM-authored narrative.",
+              previous_status=previous_status, new_status=exc.status,
+              prompt_version=impact.get("prompt_version") if impact else None)
+
     return {
-        "executive_summary": f"The delay of {exception.get('delay_days')} days from {exception.get('supplier_name')} creates a high risk of stockout for related assemblies. Immediate action is required to avoid manufacturing downtime.",
-        "impacted_entities": [
-            {"entity": "Purchase Order", "id": exception.get('purchase_order_id'), "status": "Delayed"},
-            {"entity": "Manufacturing Line", "id": "Line A-1", "status": "At Risk"}
-        ],
-        "inventory_implications": "Current buffer stock will be depleted in 5 days, leaving a 9-day gap before the revised delivery date.",
-        "risk_assessment": "High",
-        "key_assumptions": [
-            "No alternative suppliers can deliver within 5 days",
-            "Current consumption rate remains stable"
-        ],
-        "planner_attention_points": [
-            "Review alternative sourcing options immediately",
-            "Consider reallocating inventory from Austin Hub",
-            "Notify key customers of potential delay"
-        ]
+        "executive_summary": impact["executive_summary"] if impact else None,
+        "risk_assessment": impact["risk_assessment"] if impact else "Unknown",
+        "shortage_units": impact["shortage_units"] if impact else None,
+        "key_assumptions": impact["key_assumptions"] if impact else [],
+        "planner_attention_points": impact["planner_attention_points"] if impact else [],
+        "missing_information": result.get("warnings", []),
+        "shortage_analysis": result.get("shortage_analysis"),
+        "recovery_option_count": len(saved_options),
     }
+
+
+@router.post("/{exception_id}/recovery-options")
+async def generate_recovery_options_endpoint(
+    exception_id: str, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+):
+    exc = _get_exception_or_404(db, exception_id)
+
+    existing = (
+        db.query(RecoveryOption)
+        .filter(RecoveryOption.exception_id == exception_id)
+        .order_by(RecoveryOption.created_at.desc())
+        .all()
+    )
+    if existing:
+        return {"options": [_option_out(o) for o in existing]}
+
+    # No prior analysis found for this exception — run the full pipeline now (idempotent fallback).
+    graph = build_analysis_graph(db, exc)
+    result = graph.invoke({})
+    for rec in result.get("agent_execution_records", []):
+        persist_agent_record(db, exception_id, rec)
+
+    saved = _persist_recovery_options(db, exception_id, result.get("recovery_options", []))
+
+    log_event(db, exception_id, actor="AI Orchestrator", event_type="recovery_generated",
+              title="Recovery Options Generated",
+              description=f"Deterministic calculation service produced {len(saved)} feasible option(s); "
+                           "LLM explained trade-offs for each.")
+
+    return {"options": [_option_out(o) for o in saved]}
+
+
+def _persist_recovery_options(db: Session, exception_id: str, options: list[dict]) -> list[RecoveryOption]:
+    saved: list[RecoveryOption] = []
+    for rank, opt in enumerate(options, start=1):
+        row = RecoveryOption(
+            exception_id=exception_id,
+            option_name=opt["option_name"],
+            strategy_type=opt["strategy_type"],
+            required_quantity=opt["required_quantity"],
+            source_location=opt["source_location"],
+            destination_location=opt["destination_location"],
+            alternative_supplier_id=opt["alternative_supplier_id"],
+            estimated_delivery_date=datetime.fromisoformat(opt["estimated_delivery_date"]) if opt["estimated_delivery_date"] else None,
+            estimated_cost=opt["estimated_cost"],
+            service_impact=opt["service_impact"],
+            feasibility=opt["feasibility"],
+            assumptions=opt["assumptions"],
+            risks=opt["risks"],
+            calculation_reference=opt["calculation_reference"],
+            recommendation_explanation=opt.get("recommendation_explanation"),
+            rank=rank,
+            llm_provider=opt.get("llm_provider"),
+            llm_model=opt.get("llm_model"),
+            prompt_version=opt.get("prompt_version"),
+        )
+        db.add(row)
+        saved.append(row)
+    db.commit()
+    return saved
+
+
+def _option_out(o: RecoveryOption) -> dict:
+    return {
+        "id": o.id,
+        "title": o.option_name,
+        "strategy": o.strategy_type,
+        "required_quantity": o.required_quantity,
+        "source_location": o.source_location,
+        "destination_location": o.destination_location,
+        "alternative_supplier_id": o.alternative_supplier_id,
+        "estimated_delivery_date": o.estimated_delivery_date.isoformat() if o.estimated_delivery_date else None,
+        "estimated_cost": o.estimated_cost,
+        "service_impact": o.service_impact,
+        "feasibility": o.feasibility,
+        "assumptions": o.assumptions,
+        "risks": o.risks,
+        "calculation_reference": o.calculation_reference,
+        "recommendation_explanation": o.recommendation_explanation,
+    }
+
 
 class ApprovalCreate(BaseModel):
     option_id: str
     decision_summary: Optional[str] = None
 
-@router.post("/{exception_id}/recovery-options")
-async def generate_recovery_options(exception_id: str):
-    exception = next((e for e in EXCEPTIONS if e["id"] == exception_id), None)
-    if not exception:
-        raise HTTPException(status_code=404, detail="Exception not found")
-        
-    import time
-    time.sleep(2)
-    
-    log_audit_event(
-        exception_id=exception_id,
-        event_type="recovery_generated",
-        title="Recovery Options Generated",
-        description="AI engine evaluated operational constraints and generated recovery strategies.",
-        actor="AI Orchestrator",
-        previous_status=exception["status"],
-        new_status=exception["status"]
-    )
-    
-    return {
-        "options": [
-            {
-                "id": "OPT-1",
-                "title": "Expedite Air Freight",
-                "strategy": "Expedite Supplier Shipment",
-                "description": "Convert standard sea freight to air freight to recover 10 days of the delay.",
-                "required_actions": ["Approve air freight premium", "Update 3PL booking"],
-                "expected_benefit": "Recovers 10 days of delay",
-                "estimated_cost": "$12,500 premium",
-                "estimated_recovery_time": "4 days",
-                "inventory_impact": "Prevents stockout, maintains 2-day buffer",
-                "risks": "Air capacity constraints on this route",
-                "feasibility": "High",
-                "assumptions": ["Supplier has goods ready to pack"]
-            },
-            {
-                "id": "OPT-2",
-                "title": "Reallocate from Austin Hub",
-                "strategy": "Reallocate Available Inventory",
-                "description": "Transfer buffer stock from Austin Hub to cover the immediate shortage.",
-                "required_actions": ["Trigger inter-warehouse transfer", "Arrange domestic priority freight"],
-                "expected_benefit": "Immediate coverage of production needs",
-                "estimated_cost": "$2,100 transport",
-                "estimated_recovery_time": "2 days",
-                "inventory_impact": "Depletes Austin buffer stock to critical levels",
-                "risks": "Leaves North American fulfillment vulnerable",
-                "feasibility": "Medium",
-                "assumptions": ["Austin hub has physical stock available immediately"]
-            }
-        ]
-    }
+
+class RejectionCreate(BaseModel):
+    rejection_reason: str
+
 
 @router.post("/{exception_id}/approve-recovery")
-async def approve_recovery(exception_id: str, data: ApprovalCreate):
-    exception = next((e for e in EXCEPTIONS if e["id"] == exception_id), None)
-    if not exception:
-        raise HTTPException(status_code=404, detail="Exception not found")
-        
-    previous_status = exception["status"]
-    exception["status"] = "Action Executed"
-    exception["approved_option"] = data.option_id
-    exception["approval_timestamp"] = datetime.utcnow().isoformat() + "Z"
-    exception["decision_summary"] = data.decision_summary or "Option approved by planner."
-    exception["updated_at"] = datetime.utcnow().isoformat() + "Z"
-    
-    log_audit_event(
-        exception_id=exception_id,
-        event_type="recovery_approved",
-        title="Recovery Strategy Approved",
-        description=exception["decision_summary"],
-        actor="Planner",
-        previous_status=previous_status,
-        new_status="Action Executed",
-        meta={"option_id": data.option_id}
+async def approve_recovery(
+    exception_id: str, data: ApprovalCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    exc = _get_exception_or_404(db, exception_id)
+    option = db.get(RecoveryOption, data.option_id)
+    if not option or option.exception_id != exception_id:
+        raise HTTPException(status_code=404, detail="Recovery option not found for this exception")
+
+    try:
+        validate_transition(exc.status, ExceptionStatus.APPROVED.value)
+    except InvalidStatusTransitionError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+    previous_status = exc.status
+
+    db.add(ApprovalRecord(
+        exception_id=exception_id, option_id=option.id, approver_user_id=user.id,
+        decision=ApprovalDecision.APPROVED, decision_summary=data.decision_summary or "Option approved by planner.",
+    ))
+    exc.status = ExceptionStatus.APPROVED
+    exc.selected_option_id = option.id
+    db.commit()
+    log_event(db, exception_id, actor=f"Planner ({user.name})", event_type="recovery_approved",
+              title="Recovery Strategy Approved", description=data.decision_summary,
+              previous_status=previous_status, new_status=exc.status, meta={"option_id": option.id})
+
+    # Execution Governance Agent: prepare the rationale, then move to a SIMULATED execution record.
+    # No ERP integration exists, so this can never become a real external transaction.
+    from services.calculations import RecoveryOptionCalc
+    option_calc = RecoveryOptionCalc(
+        option_name=option.option_name, strategy_type=option.strategy_type,
+        required_quantity=option.required_quantity, source_location=option.source_location,
+        destination_location=option.destination_location, alternative_supplier_id=option.alternative_supplier_id,
+        estimated_delivery_date=option.estimated_delivery_date, estimated_cost=option.estimated_cost,
+        service_impact=option.service_impact, feasibility=option.feasibility,
+        assumptions=option.assumptions, risks=option.risks, calculation_reference=option.calculation_reference,
     )
-    
-    return {"status": "success", "exception": exception}
+    governance_notes = []
+    try:
+        recommendation, llm_record = execution_agent.run(option_calc)
+        governance_notes = recommendation.governance_notes
+        persist_agent_record(db, exception_id, {
+            "agent_name": "Execution and Governance Agent", "execution_order": 99,
+            "status": "Completed", "input_summary": option.option_name,
+            "output_summary": recommendation.rationale, "prompt_version": llm_record.prompt_version,
+            "llm_provider": llm_record.provider, "llm_model": llm_record.model,
+            "duration_ms": llm_record.duration_ms, "validation_result": "valid", "error_details": None,
+        })
+    except LLMError as e:
+        persist_agent_record(db, exception_id, {
+            "agent_name": "Execution and Governance Agent", "execution_order": 99,
+            "status": "Failed", "input_summary": option.option_name, "output_summary": "",
+            "prompt_version": None, "llm_provider": None, "llm_model": None,
+            "duration_ms": None, "validation_result": "invalid", "error_details": str(e),
+        })
+
+    validate_transition(exc.status, ExceptionStatus.EXECUTION_PREPARED.value)
+    exc.status = ExceptionStatus.EXECUTION_PREPARED
+    db.commit()
+
+    validate_transition(exc.status, ExceptionStatus.SIMULATED.value)
+    exc.status = ExceptionStatus.SIMULATED
+    execution_record = ExecutionRecord(
+        exception_id=exception_id, option_id=option.id, status=ExceptionStatus.SIMULATED,
+        is_simulated=True, details={"governance_notes": governance_notes}, completed_at=datetime.now(UTC),
+    )
+    db.add(execution_record)
+    db.commit()
+
+    log_event(db, exception_id, actor="Execution and Governance Agent", event_type="execution_simulated",
+              title="Execution Simulated (no ERP integration configured)",
+              description="This system has no live ERP write adapter; the approved action is recorded as "
+                           "simulated, not executed against a real external system.",
+              previous_status=ExceptionStatus.APPROVED.value, new_status=exc.status)
+
+    return {"status": "success", "exception": _exception_out(exc), "execution_record_id": execution_record.id}
+
+
+@router.post("/{exception_id}/reject-recovery")
+async def reject_recovery(
+    exception_id: str, data: RejectionCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    exc = _get_exception_or_404(db, exception_id)
+    try:
+        validate_transition(exc.status, ExceptionStatus.REJECTED.value)
+    except InvalidStatusTransitionError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+    previous_status = exc.status
+    db.add(ApprovalRecord(
+        exception_id=exception_id, option_id=exc.selected_option_id or "", approver_user_id=user.id,
+        decision=ApprovalDecision.REJECTED, rejection_reason=data.rejection_reason,
+    ))
+    exc.status = ExceptionStatus.REJECTED
+    db.commit()
+    log_event(db, exception_id, actor=f"Planner ({user.name})", event_type="recovery_rejected",
+              title="Recovery Strategy Rejected", description=data.rejection_reason,
+              previous_status=previous_status, new_status=exc.status)
+
+    return {"status": "success", "exception": _exception_out(exc)}
+
 
 @router.get("/{exception_id}/audit-history")
-async def get_audit_history(exception_id: str):
-    events = [e for e in AUDIT_LOGS if e["exception_id"] == exception_id]
-    # Sort chronologically by timestamp
-    events.sort(key=lambda x: x["timestamp"], reverse=True)
-    return events
+async def get_audit_history(exception_id: str, db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    from db.models import AuditLogEntry
+    events = (
+        db.query(AuditLogEntry)
+        .filter(AuditLogEntry.exception_id == exception_id)
+        .order_by(AuditLogEntry.timestamp.desc())
+        .all()
+    )
+    return [
+        {
+            "id": e.id, "exception_id": e.exception_id, "event_type": e.event_type, "title": e.title,
+            "description": e.description, "actor": e.actor, "timestamp": e.timestamp.isoformat(),
+            "previous_status": e.previous_status, "new_status": e.new_status, "metadata": e.metadata_json,
+        }
+        for e in events
+    ]
 
 
+@router.get("/{exception_id}/agent-trace")
+async def get_agent_trace(exception_id: str, db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    logs = (
+        db.query(AgentExecutionLog)
+        .filter(AgentExecutionLog.exception_id == exception_id)
+        .order_by(AgentExecutionLog.execution_order.asc())
+        .all()
+    )
+    return [
+        {
+            "id": l.id, "agent_name": l.agent_name, "execution_order": l.execution_order,
+            "input_summary": l.input_summary, "output_summary": l.output_summary,
+            "prompt_version": l.prompt_version, "llm_provider": l.llm_provider, "llm_model": l.llm_model,
+            "status": l.status, "duration_ms": l.duration_ms, "validation_result": l.validation_result,
+            "error_details": l.error_details, "retry_count": l.retry_count,
+            "started_at": l.started_at.isoformat() if l.started_at else None,
+            "completed_at": l.completed_at.isoformat() if l.completed_at else None,
+        }
+        for l in logs
+    ]

@@ -1,19 +1,25 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React from 'react';
+"use client";
+
+import React, { useEffect, useState } from 'react';
 import { fetchMetrics, fetchActivity } from '@/lib/api';
 import Link from 'next/link';
 
-export default async function OverviewPage() {
-  let metrics;
-  let activity;
-  let error = null;
+export default function OverviewPage() {
+  const [metrics, setMetrics] = useState<any>(null);
+  const [activity, setActivity] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  try {
-    metrics = await fetchMetrics();
-    activity = await fetchActivity();
-  } catch (e) {
-    error = "Unable to connect to the backend data service.";
-  }
+  useEffect(() => {
+    Promise.all([fetchMetrics(), fetchActivity()])
+      .then(([m, a]) => {
+        setMetrics(m);
+        setActivity(a);
+      })
+      .catch(() => setError('Unable to connect to the backend data service.'))
+      .finally(() => setLoading(false));
+  }, []);
 
   return (
     <div className="space-y-6">
@@ -23,16 +29,15 @@ export default async function OverviewPage() {
           <p className="text-slate-500 mt-1">System health and high-level supply chain status</p>
         </div>
         <div className="flex gap-2">
-          <button className="px-4 py-2 bg-white border border-slate-200 text-sm font-medium rounded-md text-slate-700 hover:bg-slate-50 shadow-sm">
-            Export Report
-          </button>
-          <button className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700 shadow-sm">
+          <Link href="/exceptions/register" className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md hover:bg-indigo-700 shadow-sm">
             New Exception
-          </button>
+          </Link>
         </div>
       </div>
 
-      {error ? (
+      {loading ? (
+        <div className="p-6 text-center text-slate-500">Loading...</div>
+      ) : error ? (
         <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-md">
           {error} Ensure the backend is running on port 8000.
         </div>
@@ -76,10 +81,7 @@ export default async function OverviewPage() {
                   {activity.map((act: any) => (
                     <li key={act.id} className="p-6 hover:bg-slate-50 transition-colors">
                       <div className="flex items-start gap-4">
-                        <div className={`mt-1 w-2.5 h-2.5 rounded-full flex-shrink-0 ${
-                          act.severity === 'high' ? 'bg-red-500' :
-                          act.severity === 'medium' ? 'bg-amber-500' : 'bg-blue-500'
-                        }`} />
+                        <div className="mt-1 w-2.5 h-2.5 rounded-full flex-shrink-0 bg-blue-500" />
                         <div className="flex-1 min-w-0">
                           <p className="text-sm font-medium text-slate-900">
                             {act.description}
@@ -88,8 +90,8 @@ export default async function OverviewPage() {
                             {new Date(act.timestamp).toLocaleString()} • {act.type.toUpperCase()}
                           </p>
                         </div>
-                        {act.type === 'exception' && (
-                          <Link href={`/exceptions/${act.id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                        {act.exception_id && (
+                          <Link href={`/exceptions/${act.exception_id}`} className="text-sm font-medium text-indigo-600 hover:text-indigo-800">
                             View details
                           </Link>
                         )}

@@ -1,38 +1,44 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-import uuid
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy.orm import Session
+
+from db.session import get_db
+from db.models import User
+from security import verify_password, create_access_token
+from deps import get_current_user
 
 router = APIRouter()
+
 
 class LoginRequest(BaseModel):
     email: str
     password: str
 
-# Mock users for MVP
-MOCK_USERS = {
-    "planner@aasc.com": {
-        "id": "USR-101",
-        "name": "Sarah Chen",
-        "email": "planner@aasc.com",
-        "role": "Supply Chain Planner"
-    },
-    "manager@aasc.com": {
-        "id": "USR-102",
-        "name": "Marcus Johnson",
-        "email": "manager@aasc.com",
-        "role": "Supply Chain Manager"
-    }
-}
 
-@router.post("/login")
-async def login(credentials: LoginRequest):
-    # In MVP, we accept 'password' for the mocked users
-    if credentials.email in MOCK_USERS and credentials.password == "password":
-        user = MOCK_USERS[credentials.email]
-        # Return a fake token along with user info
-        return {
-            "token": f"mock-token-{uuid.uuid4()}",
-            "user": user
-        }
-    
-    raise HTTPException(status_code=401, detail="Invalid credentials")
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    email: str
+    role: str
+
+
+class LoginResponse(BaseModel):
+    token: str
+    user: UserOut
+
+
+@router.post("/login", response_model=LoginResponse)
+async def login(credentials: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == credentials.email).first()
+    if not user or not verify_password(credentials.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+
+    token = create_access_token(user.id, user.email, user.role)
+    return LoginResponse(token=token, user=UserOut.model_validate(user))
+
+
+@router.get("/me", response_model=UserOut)
+async def me(current_user: User = Depends(get_current_user)):
+    return UserOut.model_validate(current_user)

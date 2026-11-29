@@ -1,0 +1,38 @@
+import json
+
+from llm.base import LLMCallRecord
+from llm.factory import get_llm_provider
+from schemas.agent_io import RecoveryExplanationBatch
+from services.calculations import RecoveryOptionCalc
+from agents.prompts import resolution_agent_prompt
+
+
+def run(options: list[RecoveryOptionCalc]) -> tuple[RecoveryExplanationBatch, LLMCallRecord]:
+    """Resolution and Scenario Agent: explains deterministically-computed recovery options.
+    Never recomputes or invents the underlying numbers."""
+    payload = [
+        {
+            "option_name": o.option_name,
+            "strategy_type": o.strategy_type,
+            "required_quantity": o.required_quantity,
+            "estimated_delivery_date": o.estimated_delivery_date.isoformat() if o.estimated_delivery_date else None,
+            "estimated_cost": o.estimated_cost,
+            "service_impact": o.service_impact,
+            "feasibility": o.feasibility,
+            "assumptions": o.assumptions,
+            "risks": o.risks,
+        }
+        for o in options
+    ]
+    user_prompt = (
+        "Explain each of the following pre-computed recovery options in plain business language.\n\n"
+        + json.dumps(payload, default=str)
+    )
+    provider = get_llm_provider()
+    result, record = provider.generate_structured(
+        system_prompt=resolution_agent_prompt.SYSTEM_PROMPT,
+        user_prompt=user_prompt,
+        schema=RecoveryExplanationBatch,
+        prompt_version=resolution_agent_prompt.VERSION,
+    )
+    return result, record

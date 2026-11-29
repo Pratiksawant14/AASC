@@ -1,24 +1,28 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React from 'react';
+"use client";
+
+import React, { useEffect, useState } from 'react';
 import { fetchSuppliers } from '@/lib/api';
 import { DataTable } from '@/components/ui/DataTable';
 
-export default async function SuppliersPage() {
-  let suppliers = [];
-  let error = null;
+export default function SuppliersPage() {
+  const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  try {
-    suppliers = await fetchSuppliers();
-  } catch (e) {
-    error = "Unable to fetch suppliers data.";
-  }
+  useEffect(() => {
+    fetchSuppliers()
+      .then(setSuppliers)
+      .catch(() => setError('Unable to fetch suppliers data.'))
+      .finally(() => setLoading(false));
+  }, []);
 
   const columns = [
     { header: "ID", accessorKey: "id" },
     { header: "Supplier Name", accessorKey: "name", cell: (item: any) => <span className="font-medium text-slate-900">{item.name}</span> },
     { header: "Region", accessorKey: "region" },
-    { 
-      header: "Status", 
+    {
+      header: "Status",
       accessorKey: "status",
       cell: (item: any) => (
         <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
@@ -39,8 +43,10 @@ export default async function SuppliersPage() {
         <h1 className="text-2xl font-bold text-slate-900">Suppliers</h1>
         <p className="text-slate-500 mt-1">Manage network suppliers and performance metrics.</p>
       </div>
-      
-      {error ? (
+
+      {loading ? (
+        <div className="p-6 text-center text-slate-500">Loading...</div>
+      ) : error ? (
         <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-md">{error}</div>
       ) : (
         <DataTable data={suppliers} columns={columns} keyExtractor={(item) => item.id} />
