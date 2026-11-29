@@ -209,7 +209,7 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus, onChan
       {/* Approval Modal */}
       {showModal && selectedOption && (
         <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center">
-          <div className="fixed inset-0 bg-slate-900 bg-opacity-50 transition-opacity" onClick={() => !approving && setShowModal(false)}></div>
+          <div className="fixed inset-0 bg-ink/50 transition-opacity" onClick={() => !approving && setShowModal(false)}></div>
 
           <div className="relative bg-white rounded-3xl shadow-xl w-full max-w-lg p-6 overflow-hidden">
             <div className="flex items-center gap-3 mb-4">
@@ -260,7 +260,7 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus, onChan
       {/* Rejection Modal */}
       {showRejectModal && (
         <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center">
-          <div className="fixed inset-0 bg-slate-900 bg-opacity-50 transition-opacity" onClick={() => !rejecting && setShowRejectModal(false)}></div>
+          <div className="fixed inset-0 bg-ink/50 transition-opacity" onClick={() => !rejecting && setShowRejectModal(false)}></div>
 
           <div className="relative bg-white rounded-3xl shadow-xl w-full max-w-lg p-6 overflow-hidden">
             <h3 className="text-lg font-bold text-ink mb-4">Reject Recovery Options</h3>

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import React from 'react';
 
@@ -31,9 +32,9 @@ const NAVIGATION = [
     section: "Operations",
     items: [
       { name: "Overview", href: "/", icon: ICONS.overview },
-      { name: "Exceptions", href: "/exceptions", icon: ICONS.exceptions },
-      { name: "Suppliers", href: "/suppliers", icon: ICONS.suppliers },
-      { name: "Inventory", href: "/inventory", icon: ICONS.inventory },
+      { name: "Exceptions", href: "/exceptions", image: "/illustrations/nav_exceptions.png" },
+      { name: "Suppliers", href: "/suppliers", image: "/illustrations/nav_suppliers.png" },
+      { name: "Inventory", href: "/inventory", image: "/illustrations/nav_inventory.png" },
       { name: "Warehouses", href: "/warehouses", icon: ICONS.warehouses },
       { name: "Purchase Orders", href: "/purchase-orders", icon: ICONS.po },
     ]
@@ -83,7 +84,11 @@ export function Sidebar() {
                           : 'text-[#6B6657] hover:bg-[#EFE8D8] hover:text-ink'
                       }`}
                     >
-                      <Icon path={item.icon} className={`w-[18px] h-[18px] flex-shrink-0 ${isActive ? 'text-[#8D7FEC]' : 'text-[#B5AF9D]'}`} />
+                      {item.image ? (
+                        <Image src={item.image} alt="" width={20} height={20} className="rounded-md flex-shrink-0" />
+                      ) : (
+                        <Icon path={item.icon!} className={`w-[18px] h-[18px] flex-shrink-0 ${isActive ? 'text-[#8D7FEC]' : 'text-[#B5AF9D]'}`} />
+                      )}
                       {item.name}
                     </Link>
                   </li>

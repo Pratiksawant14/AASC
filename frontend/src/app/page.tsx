@@ -5,48 +5,12 @@ import React, { useEffect, useState } from 'react';
 import { fetchMetrics, fetchActivity } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
+import Image from 'next/image';
 
 function ArrowIcon() {
   return (
     <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" />
-    </svg>
-  );
-}
-
-function ExceptionIllustration() {
-  return (
-    <svg viewBox="0 0 120 100" className="w-full h-24" fill="none">
-      <circle cx="60" cy="50" r="34" fill="none" stroke="#1C1B1A" strokeOpacity="0.12" strokeWidth="2" />
-      <path d="M60 30l26 45H34l26-45z" stroke="#1C1B1A" strokeWidth="2.5" strokeLinejoin="round" fill="none" />
-      <path d="M60 44v12" stroke="#1C1B1A" strokeWidth="2.5" strokeLinecap="round" />
-      <circle cx="60" cy="63" r="1.6" fill="#1C1B1A" />
-      <rect x="20" y="68" width="16" height="14" rx="2" stroke="#1C1B1A" strokeWidth="2" />
-      <path d="M20 73h16" stroke="#1C1B1A" strokeWidth="2" />
-    </svg>
-  );
-}
-
-function InventoryIllustration() {
-  return (
-    <svg viewBox="0 0 120 100" className="w-full h-24" fill="none">
-      <circle cx="60" cy="50" r="34" fill="none" stroke="#FFFFFF" strokeOpacity="0.15" strokeWidth="2" />
-      <rect x="32" y="48" width="22" height="22" rx="2" stroke="#FFFFFF" strokeWidth="2.2" />
-      <rect x="58" y="36" width="22" height="34" rx="2" stroke="#FFFFFF" strokeWidth="2.2" />
-      <path d="M32 58h22M58 50h22" stroke="#FFFFFF" strokeWidth="2.2" />
-      <path d="M43 48v-8l11-6 11 6v8" stroke="#FFFFFF" strokeWidth="2" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function SupplierIllustration() {
-  return (
-    <svg viewBox="0 0 120 100" className="w-full h-24" fill="none">
-      <circle cx="60" cy="50" r="34" fill="none" stroke="#FFFFFF" strokeOpacity="0.1" strokeWidth="2" />
-      <circle cx="60" cy="38" r="7" stroke="#F5B82E" strokeWidth="2.2" />
-      <circle cx="38" cy="66" r="7" stroke="#FFFFFF" strokeWidth="2.2" />
-      <circle cx="82" cy="66" r="7" stroke="#FFFFFF" strokeWidth="2.2" />
-      <path d="M55 43l-12 17M65 43l12 17M45 66h30" stroke="#FFFFFF" strokeWidth="2" />
     </svg>
   );
 }
@@ -124,28 +88,40 @@ export default function OverviewPage() {
         </div>
 
         <div className="grid grid-cols-3 gap-5">
-          <div className="bg-mustard rounded-3xl p-6 flex flex-col justify-between min-h-[220px]">
-            <span className="text-xs font-bold text-ink/60">01</span>
-            <ExceptionIllustration />
-            <div>
-              <div className="text-4xl font-bold text-ink">{metrics.active_exceptions}</div>
-              <div className="text-sm font-semibold text-ink/80 mt-1">Active Exceptions</div>
+          <div className="relative rounded-3xl overflow-hidden min-h-[220px] p-6" style={{ backgroundColor: '#FBC009' }}>
+            <div className="relative z-10">
+              <span className="text-xs font-bold text-ink/60">01</span>
+              <div className="mt-2">
+                <div className="text-3xl font-bold text-ink">{metrics.active_exceptions}</div>
+                <div className="text-sm font-semibold text-ink/80">Active Exceptions</div>
+              </div>
+            </div>
+            <div className="absolute bottom-0 right-0 w-44 h-44">
+              <Image src="/illustrations/exceptions_tight.png" alt="" fill sizes="176px" className="object-contain object-bottom" />
             </div>
           </div>
-          <div className="bg-violet rounded-3xl p-6 flex flex-col justify-between min-h-[220px]">
-            <span className="text-xs font-bold text-white/60">02</span>
-            <InventoryIllustration />
-            <div>
-              <div className="text-4xl font-bold text-white">{metrics.inventory_health}%</div>
-              <div className="text-sm font-semibold text-white/85 mt-1">Inventory Health</div>
+          <div className="relative rounded-3xl overflow-hidden min-h-[220px] p-6" style={{ backgroundColor: '#916DE3' }}>
+            <div className="relative z-10">
+              <span className="text-xs font-bold text-white/60">02</span>
+              <div className="mt-2">
+                <div className="text-3xl font-bold text-white">{metrics.inventory_health}%</div>
+                <div className="text-sm font-semibold text-white/85">Inventory Health</div>
+              </div>
+            </div>
+            <div className="absolute bottom-0 right-0 w-44 h-44">
+              <Image src="/illustrations/inventory_tight.png" alt="" fill sizes="176px" className="object-contain object-bottom" />
             </div>
           </div>
-          <div className="bg-ink rounded-3xl p-6 flex flex-col justify-between min-h-[220px]">
-            <span className="text-xs font-bold text-white/50">03</span>
-            <SupplierIllustration />
-            <div>
-              <div className="text-4xl font-bold text-white">{metrics.total_suppliers}</div>
-              <div className="text-sm font-semibold text-white/80 mt-1">Total Suppliers</div>
+          <div className="relative rounded-3xl overflow-hidden min-h-[220px] p-6" style={{ backgroundColor: '#1A191B' }}>
+            <div className="relative z-10">
+              <span className="text-xs font-bold text-white/50">03</span>
+              <div className="mt-2">
+                <div className="text-3xl font-bold text-white">{metrics.total_suppliers}</div>
+                <div className="text-sm font-semibold text-white/80">Total Suppliers</div>
+              </div>
+            </div>
+            <div className="absolute bottom-0 right-0 w-44 h-44">
+              <Image src="/illustrations/suppliers_tight.png" alt="" fill sizes="176px" className="object-contain object-bottom" />
             </div>
           </div>
         </div>
@@ -153,39 +129,42 @@ export default function OverviewPage() {
 
       {/* Activity + attention panel */}
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1.1fr] gap-5">
-        <div className="bg-white rounded-3xl border border-[#EAE2D0] p-7">
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <p className="text-xs text-[#B5AF9D] font-semibold uppercase tracking-wider mb-1">Live feed</p>
+        <div className="relative rounded-3xl border border-[#EAE2D0] p-7 overflow-hidden" style={{ backgroundColor: '#FDF6E6' }}>
+          <Image src="/illustrations/warehouse_banner.png" alt="" fill sizes="(max-width: 1024px) 100vw, 60vw" className="object-cover object-right" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#FDF6E6] via-[#FDF6E6]/95 to-[#FDF6E6]/40" />
+
+          <div className="relative z-10">
+            <div className="mb-5">
+              <p className="text-xs text-[#8D876F] font-semibold uppercase tracking-wider mb-1">Live feed</p>
               <h2 className="text-lg font-bold text-ink">Recent Supply Chain Activity</h2>
             </div>
-          </div>
 
-          {activity.length === 0 ? (
-            <div className="py-10 text-center text-[#B5AF9D] text-sm">No recent activity.</div>
-          ) : (
-            <ul className="space-y-1">
-              {activity.map((act: any) => (
-                <li key={act.id}>
-                  <Link
-                    href={act.exception_id ? `/exceptions/${act.exception_id}` : '#'}
-                    className="flex items-start gap-4 py-3 px-2 -mx-2 rounded-xl hover:bg-[#FAF7EF] transition-colors"
-                  >
-                    <ActivityIcon type={act.type} />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-ink">{act.description}</p>
-                      <p className="text-xs text-[#B5AF9D] mt-0.5">
-                        {new Date(act.timestamp).toLocaleString()}
-                      </p>
-                    </div>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
+            {activity.length === 0 ? (
+              <div className="py-10 text-center text-[#B5AF9D] text-sm">No recent activity.</div>
+            ) : (
+              <ul className="space-y-1">
+                {activity.map((act: any) => (
+                  <li key={act.id}>
+                    <Link
+                      href={act.exception_id ? `/exceptions/${act.exception_id}` : '#'}
+                      className="flex items-start gap-4 py-3 px-2 -mx-2 rounded-xl hover:bg-white/70 transition-colors"
+                    >
+                      <ActivityIcon type={act.type} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-ink">{act.description}</p>
+                        <p className="text-xs text-[#B5AF9D] mt-0.5">
+                          {new Date(act.timestamp).toLocaleString()}
+                        </p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
 
-        <div className="bg-white rounded-3xl border border-[#EAE2D0] p-7">
+        <div className="bg-cream-dark rounded-3xl border border-[#EAE2D0] p-7">
           <div className="flex items-center justify-between mb-5">
             <h2 className="text-lg font-bold text-ink">System</h2>
             <Link href="/exceptions" className="text-xs font-semibold text-[#8D7FEC] hover:text-[#5B4FD6]">See all</Link>
@@ -193,18 +172,24 @@ export default function OverviewPage() {
 
           <div className="space-y-3">
             <div className="bg-[#FAF7EF] rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-[#B5AF9D] font-medium mb-0.5">Suppliers</div>
-                <div className="text-sm font-semibold text-ink">{metrics.total_suppliers} active</div>
+              <div className="flex items-center gap-3">
+                <Image src="/illustrations/nav_suppliers.png" alt="" width={36} height={36} className="rounded-xl flex-shrink-0" />
+                <div>
+                  <div className="text-xs text-[#B5AF9D] font-medium mb-0.5">Suppliers</div>
+                  <div className="text-sm font-semibold text-ink">{metrics.total_suppliers} active</div>
+                </div>
               </div>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Healthy
               </span>
             </div>
             <div className="bg-[#FAF7EF] rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-[#B5AF9D] font-medium mb-0.5">Inventory</div>
-                <div className="text-sm font-semibold text-ink">{metrics.inventory_health}% healthy</div>
+              <div className="flex items-center gap-3">
+                <Image src="/illustrations/nav_inventory.png" alt="" width={36} height={36} className="rounded-xl flex-shrink-0" />
+                <div>
+                  <div className="text-xs text-[#B5AF9D] font-medium mb-0.5">Inventory</div>
+                  <div className="text-sm font-semibold text-ink">{metrics.inventory_health}% healthy</div>
+                </div>
               </div>
               <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                 metrics.inventory_health >= 80 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
@@ -214,9 +199,12 @@ export default function OverviewPage() {
               </span>
             </div>
             <div className="bg-[#FAF7EF] rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-[#B5AF9D] font-medium mb-0.5">Exceptions</div>
-                <div className="text-sm font-semibold text-ink">{metrics.active_exceptions} active</div>
+              <div className="flex items-center gap-3">
+                <Image src="/illustrations/nav_exceptions.png" alt="" width={36} height={36} className="rounded-xl flex-shrink-0" />
+                <div>
+                  <div className="text-xs text-[#B5AF9D] font-medium mb-0.5">Exceptions</div>
+                  <div className="text-sm font-semibold text-ink">{metrics.active_exceptions} active</div>
+                </div>
               </div>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 text-red-700 text-xs font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-500" /> Review
