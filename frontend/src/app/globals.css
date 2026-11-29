@@ -10,6 +10,16 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* Warm dashboard palette (design preview, home page only) */
+  --color-cream: #F7F2E7;
+  --color-cream-dark: #EFE8D8;
+  --color-ink: #1C1B1A;
+  --color-mustard: #F5B82E;
+  --color-mustard-dark: #E0A422;
+  --color-lavender: #EFEBFB;
+  --color-lavender-dark: #8D7FEC;
+  --color-violet: #9B8CF2;
 }
 
 @media (prefers-color-scheme: dark) {

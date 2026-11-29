@@ -37,13 +37,13 @@ export default function ExceptionDetailPage() {
   }, [exceptionId]);
 
   if (loading) {
-    return <div className="p-10 text-center text-slate-500">Loading exception...</div>;
+    return <div className="p-10 text-center text-[#B5AF9D]">Loading exception...</div>;
   }
   if (notFoundError || !exception) {
     return (
       <div className="p-10 text-center">
-        <p className="text-slate-600 mb-4">Exception not found.</p>
-        <button onClick={() => router.push('/exceptions')} className="text-indigo-600 hover:text-indigo-800 font-medium">
+        <p className="text-[#6B6657] mb-4">Exception not found.</p>
+        <button onClick={() => router.push('/exceptions')} className="text-[#8D7FEC] hover:text-[#5B4FD6] font-medium">
           Back to Exceptions
         </button>
       </div>
@@ -52,42 +52,42 @@ export default function ExceptionDetailPage() {
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
-      <div className="flex items-center gap-2 text-sm text-slate-500 mb-4">
-        <Link href="/exceptions" className="hover:text-indigo-600">Exceptions</Link>
+      <div className="flex items-center gap-2 text-sm text-[#B5AF9D] mb-4">
+        <Link href="/exceptions" className="hover:text-[#8D7FEC]">Exceptions</Link>
         <span>/</span>
-        <span className="text-slate-900">{exception.id}</span>
+        <span className="text-ink">{exception.id}</span>
       </div>
 
       <ExecutionStatusPanel exception={exception} />
 
-      <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden">
-        <div className="border-b border-slate-200 p-6 flex justify-between items-start">
+      <div className="bg-white rounded-3xl border border-[#EAE2D0] overflow-hidden">
+        <div className="border-b border-[#EAE2D0] p-6 flex justify-between items-start">
           <div>
             <div className="flex items-center gap-3 mb-2">
-              <h1 className="text-2xl font-bold text-slate-900">{exception.title}</h1>
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800">
+              <h1 className="text-2xl font-bold text-ink">{exception.title}</h1>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F2EDE1] text-[#6B6657]">
                 {exception.status}
               </span>
             </div>
-            <p className="text-slate-500">ID: {exception.id} • Type: {exception.type}</p>
+            <p className="text-[#B5AF9D]">ID: {exception.id} • Type: {exception.type}</p>
           </div>
           <div className="text-right">
-            <div className="text-sm text-slate-500 mb-1">Severity / Priority</div>
-            <div className="font-semibold text-slate-900">{exception.severity} • {exception.priority}</div>
+            <div className="text-sm text-[#B5AF9D] mb-1">Severity / Priority</div>
+            <div className="font-semibold text-ink">{exception.severity} • {exception.priority}</div>
           </div>
         </div>
 
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 gap-8">
           <div className="space-y-6">
             <section>
-              <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider mb-3">Disruption Details</h3>
+              <h3 className="text-sm font-semibold text-ink uppercase tracking-wider mb-3">Disruption Details</h3>
               <div className="space-y-3 text-sm">
-                <div className="grid grid-cols-3"><span className="text-slate-500">Supplier:</span> <span className="col-span-2 font-medium">{exception.supplier_name} ({exception.supplier_id})</span></div>
-                <div className="grid grid-cols-3"><span className="text-slate-500">Purchase Order:</span> <span className="col-span-2 font-medium">{exception.purchase_order_id}</span></div>
-                <div className="grid grid-cols-3"><span className="text-slate-500">Reason:</span> <span className="col-span-2">{exception.reason}</span></div>
-                <div className="grid grid-cols-3"><span className="text-slate-500">Delay:</span> <span className="col-span-2 text-red-600 font-medium">{exception.delay_days} days</span></div>
+                <div className="grid grid-cols-3"><span className="text-[#B5AF9D]">Supplier:</span> <span className="col-span-2 font-medium">{exception.supplier_name} ({exception.supplier_id})</span></div>
+                <div className="grid grid-cols-3"><span className="text-[#B5AF9D]">Purchase Order:</span> <span className="col-span-2 font-medium">{exception.purchase_order_id}</span></div>
+                <div className="grid grid-cols-3"><span className="text-[#B5AF9D]">Reason:</span> <span className="col-span-2">{exception.reason}</span></div>
+                <div className="grid grid-cols-3"><span className="text-[#B5AF9D]">Delay:</span> <span className="col-span-2 text-red-600 font-medium">{exception.delay_days} days</span></div>
                 {exception.description && (
-                  <div className="grid grid-cols-3"><span className="text-slate-500">Notes:</span> <span className="col-span-2 text-slate-700">{exception.description}</span></div>
+                  <div className="grid grid-cols-3"><span className="text-[#B5AF9D]">Notes:</span> <span className="col-span-2 text-ink">{exception.description}</span></div>
                 )}
               </div>
             </section>
@@ -95,10 +95,10 @@ export default function ExceptionDetailPage() {
 
           <div className="space-y-6">
             <section>
-              <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-wider mb-3">Timeline</h3>
+              <h3 className="text-sm font-semibold text-ink uppercase tracking-wider mb-3">Timeline</h3>
               <div className="space-y-3 text-sm">
-                <div className="grid grid-cols-3"><span className="text-slate-500">Reported on:</span> <span className="col-span-2">{new Date(exception.created_at).toLocaleString()}</span></div>
-                <div className="grid grid-cols-3"><span className="text-slate-500">Last Updated:</span> <span className="col-span-2">{new Date(exception.updated_at).toLocaleString()}</span></div>
+                <div className="grid grid-cols-3"><span className="text-[#B5AF9D]">Reported on:</span> <span className="col-span-2">{new Date(exception.created_at).toLocaleString()}</span></div>
+                <div className="grid grid-cols-3"><span className="text-[#B5AF9D]">Last Updated:</span> <span className="col-span-2">{new Date(exception.updated_at).toLocaleString()}</span></div>
               </div>
             </section>
           </div>

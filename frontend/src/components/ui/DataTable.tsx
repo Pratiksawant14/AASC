@@ -15,30 +15,30 @@ interface DataTableProps<T> {
 export function DataTable<T>({ data, columns, keyExtractor }: DataTableProps<T>) {
   if (data.length === 0) {
     return (
-      <div className="border border-slate-200 rounded-lg bg-white p-8 text-center">
-        <p className="text-slate-500">No data available.</p>
+      <div className="border border-[#EAE2D0] rounded-3xl bg-white p-10 text-center">
+        <p className="text-[#B5AF9D] text-sm">No data available.</p>
       </div>
     );
   }
 
   return (
-    <div className="border border-slate-200 rounded-lg bg-white overflow-hidden shadow-sm">
+    <div className="border border-[#EAE2D0] rounded-3xl bg-white overflow-hidden">
       <div className="overflow-x-auto">
         <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+          <thead className="bg-[#FAF7EF] text-[#B5AF9D] border-b border-[#EAE2D0]">
             <tr>
               {columns.map((col, idx) => (
-                <th key={idx} className="px-6 py-3 font-medium tracking-wider">
+                <th key={idx} className="px-6 py-3.5 font-semibold tracking-wider text-xs uppercase">
                   {col.header}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200">
+          <tbody className="divide-y divide-[#F2EDE1]">
             {data.map((item) => (
-              <tr key={keyExtractor(item)} className="hover:bg-slate-50 transition-colors">
+              <tr key={keyExtractor(item)} className="hover:bg-[#FAF7EF] transition-colors">
                 {columns.map((col, idx) => (
-                  <td key={idx} className="px-6 py-4 whitespace-nowrap text-slate-900">
+                  <td key={idx} className="px-6 py-4 whitespace-nowrap text-ink">
                     {col.cell ? col.cell(item) : (item[col.accessorKey] as React.ReactNode)}
                   </td>
                 ))}

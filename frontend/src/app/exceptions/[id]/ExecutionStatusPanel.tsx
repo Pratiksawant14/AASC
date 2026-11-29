@@ -76,7 +76,7 @@ const STATUS_INFO: Record<string, { title: string; description: string; color: s
   'Cancelled': {
     title: 'Cancelled',
     description: 'This exception was cancelled.',
-    color: 'bg-slate-50 text-slate-800 border-slate-200', icon: InfoIcon,
+    color: 'bg-[#FAF7EF] text-ink border-[#EAE2D0]', icon: InfoIcon,
   },
 };
 
@@ -84,12 +84,12 @@ export default function ExecutionStatusPanel({ exception }: { exception: any }) 
   const info = STATUS_INFO[exception.status] || {
     title: 'Status: ' + exception.status,
     description: 'No specific action guidance available.',
-    color: 'bg-slate-50 text-slate-800 border-slate-200',
+    color: 'bg-[#FAF7EF] text-ink border-[#EAE2D0]',
     icon: InfoIcon,
   };
 
   return (
-    <div className={`border rounded-lg p-4 flex items-start gap-4 mb-6 ${info.color}`}>
+    <div className={`border rounded-2xl p-4 flex items-start gap-4 mb-6 ${info.color}`}>
       <div className="mt-0.5">{info.icon}</div>
       <div className="flex-1">
         <h3 className="text-sm font-semibold">{info.title}</h3>

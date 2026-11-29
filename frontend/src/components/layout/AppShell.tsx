@@ -13,11 +13,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen w-full bg-slate-50 overflow-hidden font-sans text-slate-900">
+    <div className="flex h-screen w-full bg-cream overflow-hidden font-sans text-ink">
       <Sidebar />
       <div className="flex flex-col flex-1 min-w-0">
         <Topbar />
-        <main className="flex-1 overflow-auto p-6 md:p-8">
+        <main className="flex-1 overflow-auto px-8 pb-8">
           {children}
         </main>
       </div>

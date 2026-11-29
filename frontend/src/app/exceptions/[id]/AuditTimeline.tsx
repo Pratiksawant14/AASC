@@ -4,7 +4,7 @@ import React from 'react';
 export default function AuditTimeline({ events }: { events: any[] }) {
   if (!events || events.length === 0) {
     return (
-      <div className="bg-slate-50 border border-slate-200 rounded-lg p-6 text-center text-slate-500 text-sm">
+      <div className="bg-[#FAF7EF] border border-[#EAE2D0] rounded-3xl p-6 text-center text-[#B5AF9D] text-sm">
         No audit events recorded for this exception.
       </div>
     );
@@ -23,8 +23,8 @@ export default function AuditTimeline({ events }: { events: any[] }) {
       case 'impact_analyzed':
       case 'recovery_generated':
         return (
-          <div className="h-8 w-8 rounded-full bg-indigo-100 flex items-center justify-center ring-8 ring-white">
-            <svg className="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <div className="h-8 w-8 rounded-full bg-lavender flex items-center justify-center ring-8 ring-white">
+            <svg className="h-4 w-4 text-[#8D7FEC]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
             </svg>
           </div>
@@ -39,8 +39,8 @@ export default function AuditTimeline({ events }: { events: any[] }) {
         );
       default:
         return (
-          <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center ring-8 ring-white">
-            <svg className="h-4 w-4 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <div className="h-8 w-8 rounded-full bg-[#F2EDE1] flex items-center justify-center ring-8 ring-white">
+            <svg className="h-4 w-4 text-[#B5AF9D]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
@@ -49,9 +49,9 @@ export default function AuditTimeline({ events }: { events: any[] }) {
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-sm border border-slate-200 overflow-hidden mt-8">
-      <div className="px-6 py-4 border-b border-slate-200">
-        <h3 className="text-lg font-medium text-slate-900">Audit History & Timeline</h3>
+    <div className="bg-white rounded-3xl border border-[#EAE2D0] overflow-hidden mt-8">
+      <div className="px-6 py-4 border-b border-[#EAE2D0]">
+        <h3 className="text-lg font-medium text-ink">Audit History & Timeline</h3>
       </div>
       <div className="p-6">
         <div className="flow-root">
@@ -60,25 +60,25 @@ export default function AuditTimeline({ events }: { events: any[] }) {
               <li key={event.id}>
                 <div className="relative pb-8">
                   {eventIdx !== events.length - 1 ? (
-                    <span className="absolute top-4 left-4 -ml-px h-full w-0.5 bg-slate-200" aria-hidden="true"></span>
+                    <span className="absolute top-4 left-4 -ml-px h-full w-0.5 bg-[#EAE2D0]" aria-hidden="true"></span>
                   ) : null}
                   <div className="relative flex space-x-4">
                     <div>{getEventIcon(event.event_type)}</div>
                     <div className="flex min-w-0 flex-1 justify-between space-x-4 pt-1.5">
                       <div>
-                        <p className="text-sm font-semibold text-slate-900">{event.title}</p>
-                        <p className="text-sm text-slate-600 mt-1">{event.description}</p>
+                        <p className="text-sm font-semibold text-ink">{event.title}</p>
+                        <p className="text-sm text-[#6B6657] mt-1">{event.description}</p>
                         {event.metadata && Object.keys(event.metadata).length > 0 && (
-                          <div className="mt-2 bg-slate-50 border border-slate-200 rounded p-2 text-xs text-slate-600">
+                          <div className="mt-2 bg-[#FAF7EF] border border-[#EAE2D0] rounded p-2 text-xs text-[#6B6657]">
                             {JSON.stringify(event.metadata, null, 2)}
                           </div>
                         )}
                       </div>
-                      <div className="whitespace-nowrap text-right text-xs text-slate-500">
-                        <div className="font-medium text-slate-700">{event.actor}</div>
+                      <div className="whitespace-nowrap text-right text-xs text-[#B5AF9D]">
+                        <div className="font-medium text-ink">{event.actor}</div>
                         <div>{new Date(event.timestamp).toLocaleString()}</div>
                         {event.new_status && event.new_status !== event.previous_status && (
-                          <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-800">
+                          <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-[#F2EDE1] text-[#6B6657]">
                             → {event.new_status}
                           </div>
                         )}

@@ -19,7 +19,7 @@ export default function SuppliersPage() {
 
   const columns = [
     { header: "ID", accessorKey: "id" },
-    { header: "Supplier Name", accessorKey: "name", cell: (item: any) => <span className="font-medium text-slate-900">{item.name}</span> },
+    { header: "Supplier Name", accessorKey: "name", cell: (item: any) => <span className="font-medium text-ink">{item.name}</span> },
     { header: "Region", accessorKey: "region" },
     {
       header: "Status",
@@ -40,14 +40,14 @@ export default function SuppliersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Suppliers</h1>
-        <p className="text-slate-500 mt-1">Manage network suppliers and performance metrics.</p>
+        <h1 className="text-2xl font-bold text-ink">Suppliers</h1>
+        <p className="text-[#B5AF9D] mt-1">Manage network suppliers and performance metrics.</p>
       </div>
 
       {loading ? (
-        <div className="p-6 text-center text-slate-500">Loading...</div>
+        <div className="p-6 text-center text-[#B5AF9D]">Loading...</div>
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-md">{error}</div>
+        <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-2xl">{error}</div>
       ) : (
         <DataTable data={suppliers} columns={columns} keyExtractor={(item) => item.id} />
       )}

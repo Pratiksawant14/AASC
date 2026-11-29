@@ -19,7 +19,7 @@ export default function InventoryPage() {
 
   const columns = [
     { header: "Product ID", accessorKey: "product_id" },
-    { header: "Product Name", accessorKey: "name", cell: (item: any) => <span className="font-medium text-slate-900">{item.name}</span> },
+    { header: "Product Name", accessorKey: "name", cell: (item: any) => <span className="font-medium text-ink">{item.name}</span> },
     { header: "Warehouse", accessorKey: "warehouse" },
     { header: "Current Stock", accessorKey: "current_stock" },
     { header: "Reorder Point", accessorKey: "reorder_point" },
@@ -40,14 +40,14 @@ export default function InventoryPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-900">Inventory</h1>
-        <p className="text-slate-500 mt-1">Monitor global stock positions and storage nodes.</p>
+        <h1 className="text-2xl font-bold text-ink">Inventory</h1>
+        <p className="text-[#B5AF9D] mt-1">Monitor global stock positions and storage nodes.</p>
       </div>
 
       {loading ? (
-        <div className="p-6 text-center text-slate-500">Loading...</div>
+        <div className="p-6 text-center text-[#B5AF9D]">Loading...</div>
       ) : error ? (
-        <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-md">{error}</div>
+        <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-2xl">{error}</div>
       ) : (
         <DataTable data={inventory} columns={columns} keyExtractor={(item) => item.id} />
       )}
