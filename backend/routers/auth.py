@@ -22,6 +22,7 @@ class UserOut(BaseModel):
     name: str
     email: str
     role: str
+    gender: str | None = None
 
 
 class LoginResponse(BaseModel):

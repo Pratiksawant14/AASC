@@ -7,6 +7,7 @@ type User = {
   name: string;
   email: string;
   role: string;
+  gender?: 'male' | 'female' | null;
 };
 
 type AuthContextType = {

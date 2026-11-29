@@ -22,9 +22,9 @@ def run():
 
         users = [
             User(email="planner@aasc.com", name="Sarah Chen", role="Supply Chain Planner",
-                 password_hash=hash_password("password")),
+                 password_hash=hash_password("password"), gender="female"),
             User(email="manager@aasc.com", name="Marcus Johnson", role="Supply Chain Manager",
-                 password_hash=hash_password("password")),
+                 password_hash=hash_password("password"), gender="male"),
         ]
         db.add_all(users)
 

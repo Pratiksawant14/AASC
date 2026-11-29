@@ -1,9 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import { fetchMetrics } from '@/lib/api';
+
+const AVATAR_BY_GENDER: Record<string, string> = {
+  male: '/illustrations/avatar_male.png',
+  female: '/illustrations/avatar_female.png',
+};
 
 export function Topbar() {
   const { user, logout } = useAuth();
@@ -46,9 +52,19 @@ export function Topbar() {
 
         {user && (
           <div className="flex items-center gap-3 pl-3">
-            <div className="h-10 w-10 rounded-full bg-lavender-dark flex items-center justify-center text-white font-bold text-sm">
-              {user.name.charAt(0)}
-            </div>
+            {user.gender && AVATAR_BY_GENDER[user.gender] ? (
+              <Image
+                src={AVATAR_BY_GENDER[user.gender]}
+                alt={user.name}
+                width={40}
+                height={40}
+                className="h-10 w-10 rounded-full object-cover border border-[#EAE2D0]"
+              />
+            ) : (
+              <div className="h-10 w-10 rounded-full bg-lavender-dark flex items-center justify-center text-white font-bold text-sm">
+                {user.name.charAt(0)}
+              </div>
+            )}
             <div className="hidden lg:block">
               <div className="text-sm font-semibold text-ink leading-tight">{user.name}</div>
               <button onClick={handleLogout} className="text-xs text-[#B5AF9D] hover:text-ink transition-colors">
