@@ -127,6 +127,30 @@ export default function OverviewPage() {
         </div>
       </div>
 
+      {/* Wholesale ERP Business Overview Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Link href="/sales" className="bg-white rounded-2xl border border-[#EAE2D0] p-5 hover:border-[#8D7FEC] transition-colors">
+          <div className="text-xs font-semibold text-[#B5AF9D] uppercase">Sales Revenue</div>
+          <div className="text-2xl font-bold text-ink mt-1">₹{Number(metrics.sales_revenue || 0).toLocaleString()}</div>
+          <div className="text-xs text-[#6B6657] mt-1">{metrics.pending_orders || 0} pending • {metrics.delivered_orders || 0} delivered</div>
+        </Link>
+        <Link href="/finance" className="bg-white rounded-2xl border border-[#EAE2D0] p-5 hover:border-[#8D7FEC] transition-colors">
+          <div className="text-xs font-semibold text-[#B5AF9D] uppercase">Cash Balance</div>
+          <div className="text-2xl font-bold text-emerald-700 mt-1">₹{Number(metrics.cash_balance || 0).toLocaleString()}</div>
+          <div className="text-xs text-[#6B6657] mt-1">Operating bank liquidity</div>
+        </Link>
+        <Link href="/receivables" className="bg-white rounded-2xl border border-[#EAE2D0] p-5 hover:border-[#8D7FEC] transition-colors">
+          <div className="text-xs font-semibold text-[#B5AF9D] uppercase">Receivables / Payables</div>
+          <div className="text-lg font-bold text-ink mt-1">AR ₹{Number(metrics.receivables || 0).toLocaleString()}</div>
+          <div className="text-xs text-amber-700 mt-1">AP ₹{Number(metrics.payables || 0).toLocaleString()}</div>
+        </Link>
+        <Link href="/inventory" className="bg-white rounded-2xl border border-[#EAE2D0] p-5 hover:border-[#8D7FEC] transition-colors">
+          <div className="text-xs font-semibold text-[#B5AF9D] uppercase">Inventory Value</div>
+          <div className="text-2xl font-bold text-ink mt-1">₹{Number(metrics.stock_value || 0).toLocaleString()}</div>
+          <div className="text-xs text-red-600 mt-1">{metrics.low_stock_count || 0} low/critical SKUs • {metrics.unread_notifications || 0} alerts</div>
+        </Link>
+      </div>
+
       {/* Activity + attention panel */}
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1.1fr] gap-5">
         <div className="relative rounded-3xl border border-[#EAE2D0] p-7 overflow-hidden" style={{ backgroundColor: '#FDF6E6' }}>

@@ -3,7 +3,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { fetchExceptions } from '@/lib/api';
+import { fetchExceptions, runWatchdogScan } from '@/lib/api';
 import { DataTable } from '@/components/ui/DataTable';
 
 const TERMINAL_STATUSES = new Set(['Executed', 'Rejected', 'Cancelled', 'Failed']);
@@ -19,13 +19,35 @@ export default function ExceptionsPage() {
   const [exceptions, setExceptions] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [scanning, setScanning] = useState(false);
+  const [scanMsg, setScanMsg] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
+    setLoading(true);
     fetchExceptions()
       .then(setExceptions)
       .catch(() => setError('Unable to fetch exceptions data.'))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
   }, []);
+
+  const handleWatchdog = async () => {
+    setScanning(true);
+    setScanMsg(null);
+    try {
+      const res = await runWatchdogScan();
+      setScanMsg(`Signal Watchdog scanned ERP (0 LLM tokens used): ${res.new_exceptions_detected} new exception(s) detected.`);
+      load();
+    } catch {
+      setError('Watchdog scan failed.');
+    } finally {
+      setScanning(false);
+    }
+  };
 
   const columns = [
     {
@@ -70,16 +92,31 @@ export default function ExceptionsPage() {
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-ink">Exceptions</h1>
-          <p className="text-[#B5AF9D] mt-1">Manage and resolve supply chain disruptions.</p>
+          <h1 className="text-2xl font-bold text-ink">Exceptions &amp; Risks</h1>
+          <p className="text-[#B5AF9D] mt-1">Manage auto-detected signals and resolve supply chain disruptions.</p>
         </div>
-        <Link
-          href="/exceptions/register"
-          className="px-5 py-2.5 bg-ink text-white text-sm font-medium rounded-full hover:bg-black transition-colors"
-        >
-          Register Supplier Delay
-        </Link>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleWatchdog}
+            disabled={scanning}
+            className="px-4 py-2.5 bg-lavender text-[#5B4FD6] text-sm font-semibold rounded-full hover:bg-[#E2DBFA] transition-colors disabled:opacity-50"
+          >
+            {scanning ? 'Scanning ERP...' : 'Run Signal Watchdog (0 LLM Cost)'}
+          </button>
+          <Link
+            href="/exceptions/register"
+            className="px-5 py-2.5 bg-ink text-white text-sm font-medium rounded-full hover:bg-black transition-colors"
+          >
+            Register Exception
+          </Link>
+        </div>
       </div>
+
+      {scanMsg && (
+        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-sm">
+          {scanMsg}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-[#EAE2D0]">

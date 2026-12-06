@@ -166,6 +166,19 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus, onChan
 
                 <p className="text-sm text-ink mb-3">{opt.service_impact}</p>
 
+                {opt.calculation_reference?.simulation?.state_diff?.length > 0 && (
+                  <div className="bg-[#FAF7EF] border border-[#EAE2D0] rounded-xl p-3 mb-3 text-xs">
+                    <div className="font-semibold text-[#5B4FD6] mb-1">
+                      PostgreSQL Dry-Run Simulation (Before → After)
+                    </div>
+                    <ul className="space-y-0.5 text-ink">
+                      {opt.calculation_reference.simulation.state_diff.map((d: string, i: number) => (
+                        <li key={i}>• {d}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 {opt.assumptions?.length > 0 && (
                   <div className="text-xs mb-2">
                     <span className="block font-medium text-ink mb-1">Assumptions:</span>

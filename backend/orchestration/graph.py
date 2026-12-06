@@ -32,10 +32,8 @@ def build_analysis_graph(db: Session, exc: Exception_):
 
     def validate_input(state: GraphState) -> dict:
         errors = []
-        if not exc.supplier_id:
-            errors.append("Exception has no linked supplier.")
-        if not exc.purchase_order_id:
-            errors.append("Exception has no linked purchase order.")
+        if not exc.title:
+            errors.append("Exception has no title.")
         status = AgentExecutionStatus.COMPLETED if not errors else AgentExecutionStatus.FAILED
         rec = record("Input Validation", next_order(), status,
                       input_summary=f"exception_id={exc.id}",
@@ -163,6 +161,10 @@ def build_analysis_graph(db: Session, exc: Exception_):
 
     def resolution(state: GraphState) -> dict:
         from services.calculations import ImpactCalculation
+        from agents.erp_tools import gather_full_erp_snapshot
+        from services.simulator import simulate_action_plan
+        from db.models import Warehouse, PurchaseOrder
+
         impact = ImpactCalculation(
             required_quantity=state["shortage_analysis"]["required_quantity"],
             primary_warehouse_id=state.get("primary_warehouse_id"),
@@ -174,20 +176,87 @@ def build_analysis_graph(db: Session, exc: Exception_):
         )
         options = generate_recovery_options(db, exc, impact)
         if not options:
-            rec = record("Resolution and Scenario Agent", next_order(), AgentExecutionStatus.SKIPPED,
-                         input_summary="no feasible options computed from available data",
-                         validation_result="skipped")
-            return {
-                "recovery_options": [],
-                "agent_execution_records": [rec],
-                "warnings": ["No recovery options could be generated from available data."],
-            }
+            # Non-PO or general Wholesale ERP exception (Credit Risk, Dead Stock, Logistics, Custom):
+            # Use autonomous Read-Only ERP-RAG + LLM Dynamic Action Planner + PostgreSQL SAVEPOINT Simulator.
+            try:
+                erp_snapshot = gather_full_erp_snapshot(db)
+                plan_batch, llm_record = resolution_agent.propose_dynamic_plans(
+                    state["exception_details"], erp_snapshot
+                )
+                option_dicts = []
+                for plan in plan_batch.plans:
+                    steps = [{"tool": s.tool, "params": s.params} for s in plan.action_steps]
+                    sim = simulate_action_plan(db, steps, exc.id)
+                    option_dicts.append({
+                        "option_name": plan.option_name,
+                        "strategy_type": plan.strategy_type,
+                        "required_quantity": None,
+                        "source_location": None,
+                        "destination_location": None,
+                        "alternative_supplier_id": None,
+                        "estimated_delivery_date": None,
+                        "estimated_cost": None,
+                        "service_impact": plan.service_impact,
+                        "feasibility": "High" if sim["feasible"] else "Low",
+                        "assumptions": ["Simulated via PostgreSQL SAVEPOINT dry-run against live ERP state."],
+                        "risks": plan.risks + ([f"Simulation error: {sim['error']}"] if not sim["feasible"] and sim.get("error") else []),
+                        "calculation_reference": {
+                            "action_plan": steps,
+                            "simulation": sim,
+                        },
+                        "recommendation_explanation": plan.recommendation_explanation,
+                        "trade_off_summary": "; ".join(sim.get("state_diff", [])) or "No DB state change",
+                        "llm_provider": llm_record.provider,
+                        "llm_model": llm_record.model,
+                        "prompt_version": llm_record.prompt_version,
+                    })
+                rec = record("Resolution and Scenario Agent", next_order(), AgentExecutionStatus.COMPLETED,
+                             input_summary=f"ERP-RAG dynamic planning for {exc.type}",
+                             output_summary=f"{len(option_dicts)} custom plans composed & SAVEPOINT-simulated",
+                             prompt_version=llm_record.prompt_version, provider=llm_record.provider,
+                             model=llm_record.model, duration_ms=llm_record.duration_ms, validation_result="valid")
+                return {"recovery_options": option_dicts, "agent_execution_records": [rec]}
+            except LLMError as e:
+                rec = record("Resolution and Scenario Agent", next_order(), AgentExecutionStatus.FAILED,
+                             input_summary=f"ERP-RAG dynamic planning for {exc.type}", error=str(e))
+                return {
+                    "recovery_options": [],
+                    "agent_execution_records": [rec],
+                    "warnings": [f"Dynamic resolution planning failed: {e}"],
+                }
+
+        def _build_action_plan_for_calc(o) -> list[dict]:
+            po = db.get(PurchaseOrder, exc.purchase_order_id) if exc.purchase_order_id else None
+            if not po:
+                return []
+            if o.strategy_type == "Reallocate Available Inventory" and o.source_location and o.destination_location and o.required_quantity:
+                src_wh = db.query(Warehouse).filter(Warehouse.name == o.source_location).first()
+                dst_wh = db.query(Warehouse).filter(Warehouse.name == o.destination_location).first()
+                if src_wh and dst_wh:
+                    return [{"tool": "transfer_stock", "params": {
+                        "material_id": po.material_id, "from_warehouse_id": src_wh.id,
+                        "to_warehouse_id": dst_wh.id, "quantity": o.required_quantity,
+                    }}]
+            if o.strategy_type == "Alternative Approved Supplier" and o.alternative_supplier_id:
+                return [{"tool": "create_purchase_order", "params": {
+                    "supplier_id": o.alternative_supplier_id, "material_id": po.material_id,
+                    "quantity": o.required_quantity or po.quantity,
+                }}]
+            return []
+
         try:
             explanations, llm_record = resolution_agent.run(options)
             explanation_map = {e.option_name: e for e in explanations.explanations}
             option_dicts = []
             for o in options:
                 exp = explanation_map.get(o.option_name)
+                steps = _build_action_plan_for_calc(o)
+                sim = simulate_action_plan(db, steps, exc.id) if steps else {
+                    "feasible": True, "steps_executed": [], "state_diff": ["Advisory / external carrier action (no internal DB mutation)."]
+                }
+                calc_ref = dict(o.calculation_reference or {})
+                calc_ref["action_plan"] = steps
+                calc_ref["simulation"] = sim
                 option_dicts.append({
                     "option_name": o.option_name,
                     "strategy_type": o.strategy_type,
@@ -201,7 +270,7 @@ def build_analysis_graph(db: Session, exc: Exception_):
                     "feasibility": o.feasibility,
                     "assumptions": o.assumptions,
                     "risks": o.risks,
-                    "calculation_reference": o.calculation_reference,
+                    "calculation_reference": calc_ref,
                     "recommendation_explanation": exp.recommendation_explanation if exp else None,
                     "trade_off_summary": exp.trade_off_summary if exp else None,
                     "llm_provider": llm_record.provider,
@@ -209,7 +278,7 @@ def build_analysis_graph(db: Session, exc: Exception_):
                     "prompt_version": llm_record.prompt_version,
                 })
             rec = record("Resolution and Scenario Agent", next_order(), AgentExecutionStatus.COMPLETED,
-                         input_summary=f"{len(options)} computed options", output_summary=f"{len(option_dicts)} explained",
+                         input_summary=f"{len(options)} computed options", output_summary=f"{len(option_dicts)} explained & simulated",
                          prompt_version=llm_record.prompt_version, provider=llm_record.provider,
                          model=llm_record.model, duration_ms=llm_record.duration_ms, validation_result="valid")
             return {

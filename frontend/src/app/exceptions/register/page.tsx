@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { createSupplierDelayException, fetchSuppliers } from '@/lib/api';
+import { createGeneralException, fetchSuppliers } from '@/lib/api';
 import Link from 'next/link';
 
 export default function RegisterExceptionPage() {
@@ -14,9 +14,10 @@ export default function RegisterExceptionPage() {
 
   const [formData, setFormData] = useState({
     title: '',
+    type: 'Supplier Delay',
     supplier_id: '',
     purchase_order_id: '',
-    delay_days: '',
+    delay_days: '0',
     severity: 'Medium',
     priority: 'P2',
     reason: '',
@@ -31,16 +32,18 @@ export default function RegisterExceptionPage() {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    
+
     try {
       const payload = {
         ...formData,
-        delay_days: parseInt(formData.delay_days, 10)
+        supplier_id: formData.supplier_id || null,
+        purchase_order_id: formData.purchase_order_id || null,
+        delay_days: parseInt(formData.delay_days || '0', 10)
       };
-      const res = await createSupplierDelayException(payload);
+      const res = await createGeneralException(payload);
       router.push(`/exceptions/${res.id}`);
-    } catch (err) {
-      setError("Failed to create exception. Please ensure the backend is running and try again.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to create exception. Please ensure the backend is running and try again.");
       setLoading(false);
     }
   };
@@ -65,19 +68,32 @@ export default function RegisterExceptionPage() {
       <div className="bg-white rounded-3xl border border-[#EAE2D0] overflow-hidden">
         <form onSubmit={handleSubmit} className="p-6 space-y-6">
           {error && <div className="p-4 bg-red-50 text-red-600 border border-red-200 rounded-xl text-sm">{error}</div>}
-          
+
           <div className="space-y-4">
             <h3 className="text-sm font-semibold text-ink uppercase tracking-wider border-b border-[#F2EDE1] pb-2">Core Details</h3>
-            
-            <div>
-              <label className="block text-sm font-medium text-ink mb-1">Exception Title *</label>
-              <input required name="title" value={formData.title} onChange={handleChange} className="w-full border border-[#EAE2D0] rounded-xl px-3.5 py-2.5 text-sm bg-[#FAF7EF] focus:outline-none focus:ring-2 focus:ring-[#8D7FEC] focus:border-transparent" placeholder="e.g., Late shipment of microcontrollers" />
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1">Exception Type *</label>
+                <select name="type" value={formData.type} onChange={handleChange} className="w-full border border-[#EAE2D0] rounded-xl px-3.5 py-2.5 text-sm bg-[#FAF7EF]">
+                  <option value="Supplier Delay">Supplier Delay</option>
+                  <option value="Warehouse Stockout">Warehouse Stockout</option>
+                  <option value="Customer Credit Risk">Customer Credit Risk</option>
+                  <option value="Dead Stock Lockup">Dead Stock Lockup</option>
+                  <option value="Logistics Delay">Logistics Delay</option>
+                  <option value="Other">Other Operational Issue</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-ink mb-1">Exception Title *</label>
+                <input required name="title" value={formData.title} onChange={handleChange} className="w-full border border-[#EAE2D0] rounded-xl px-3.5 py-2.5 text-sm bg-[#FAF7EF]" placeholder="e.g., Samsung QLED TV Stockout at Mumbai Hub" />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-ink mb-1">Supplier *</label>
-                <select required name="supplier_id" value={formData.supplier_id} onChange={handleChange} className="w-full border border-[#EAE2D0] rounded-xl px-3.5 py-2.5 text-sm bg-[#FAF7EF] focus:outline-none focus:ring-2 focus:ring-[#8D7FEC] focus:border-transparent">
+                <label className="block text-sm font-medium text-ink mb-1">Supplier {formData.type === 'Supplier Delay' ? '*' : '(Optional)'}</label>
+                <select required={formData.type === 'Supplier Delay'} name="supplier_id" value={formData.supplier_id} onChange={handleChange} className="w-full border border-[#EAE2D0] rounded-xl px-3.5 py-2.5 text-sm bg-[#FAF7EF] focus:outline-none focus:ring-2 focus:ring-[#8D7FEC] focus:border-transparent">
                   <option value="">Select a supplier</option>
                   {suppliers.map((s: any) => (
                     <option key={s.id} value={s.id}>{s.name} ({s.id})</option>
@@ -85,8 +101,8 @@ export default function RegisterExceptionPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-ink mb-1">Purchase Order ID *</label>
-                <input required name="purchase_order_id" value={formData.purchase_order_id} onChange={handleChange} className="w-full border border-[#EAE2D0] rounded-xl px-3.5 py-2.5 text-sm bg-[#FAF7EF] focus:outline-none focus:ring-2 focus:ring-[#8D7FEC] focus:border-transparent" placeholder="e.g., PO-5921" />
+                <label className="block text-sm font-medium text-ink mb-1">Purchase Order ID {formData.type === 'Supplier Delay' ? '*' : '(Optional)'}</label>
+                <input required={formData.type === 'Supplier Delay'} name="purchase_order_id" value={formData.purchase_order_id} onChange={handleChange} className="w-full border border-[#EAE2D0] rounded-xl px-3.5 py-2.5 text-sm bg-[#FAF7EF] focus:outline-none focus:ring-2 focus:ring-[#8D7FEC] focus:border-transparent" placeholder="e.g., PO-5921" />
               </div>
             </div>
 
@@ -111,7 +127,7 @@ export default function RegisterExceptionPage() {
 
           <div className="space-y-4">
             <h3 className="text-sm font-semibold text-ink uppercase tracking-wider border-b border-[#F2EDE1] pb-2">Classification</h3>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-ink mb-1">Severity</label>

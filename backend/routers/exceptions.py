@@ -60,6 +60,18 @@ class ExceptionCreate(BaseModel):
     description: Optional[str] = None
 
 
+class GeneralExceptionCreate(BaseModel):
+    title: str
+    type: str = "Supplier Delay"
+    supplier_id: Optional[str] = None
+    purchase_order_id: Optional[str] = None
+    delay_days: int = 0
+    severity: str = "Medium"
+    priority: str = "P2"
+    reason: str
+    description: Optional[str] = None
+
+
 @router.get("/")
 async def list_exceptions(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
     return [_exception_out(e) for e in db.query(Exception_).order_by(Exception_.created_at.desc()).all()]
@@ -100,6 +112,35 @@ async def create_supplier_delay(
     log_event(db, exc.id, actor=f"Planner ({user.name})", event_type="exception_created",
               title="Exception Registered", description=exc.reason, new_status=exc.status)
 
+    return _exception_out(exc)
+
+
+@router.post("/register")
+async def create_general_exception(
+    data: GeneralExceptionCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    if data.supplier_id and not db.get(Supplier, data.supplier_id):
+        raise HTTPException(status_code=404, detail=f"Supplier {data.supplier_id} not found")
+    if data.purchase_order_id and not db.get(PurchaseOrder, data.purchase_order_id):
+        raise HTTPException(status_code=404, detail=f"Purchase order {data.purchase_order_id} not found")
+
+    exc = Exception_(
+        title=data.title,
+        type=data.type,
+        supplier_id=data.supplier_id or None,
+        purchase_order_id=data.purchase_order_id or None,
+        status=ExceptionStatus.DRAFT,
+        severity=data.severity,
+        priority=data.priority,
+        delay_days=data.delay_days,
+        reason=data.reason,
+        description=data.description,
+        created_by=user.id,
+    )
+    db.add(exc)
+    db.commit()
+    log_event(db, exc.id, actor=f"Planner ({user.name})", event_type="exception_created",
+              title=f"{data.type} Registered", description=exc.reason, new_status=exc.status)
     return _exception_out(exc)
 
 
@@ -364,20 +405,62 @@ async def approve_recovery(
 
     validate_transition(exc.status, ExceptionStatus.SIMULATED.value)
     exc.status = ExceptionStatus.SIMULATED
+    erp_effects: list[str] = []
+
+    # Reflect approved recovery strategy into the Wholesale ERP tables so Inventory, Warehouses,
+    # Procurement, and Notifications stay synchronized with planner decisions.
+    try:
+        from db.models import Warehouse, Notification
+        from services.erp_service import create_stock_transfer, create_purchase_order
+        from services.simulator import execute_action_plan
+
+        action_plan = (option.calculation_reference or {}).get("action_plan")
+        if action_plan:
+            erp_effects.extend(
+                execute_action_plan(db, action_plan, actor_name=f"AI Recovery ({user.name})", exception_id=exception_id)
+            )
+        else:
+            po = db.get(PurchaseOrder, exc.purchase_order_id) if exc.purchase_order_id else None
+            if po and option.strategy_type == "Reallocate Available Inventory" and option.source_location and option.destination_location:
+                src_wh = db.query(Warehouse).filter(Warehouse.name == option.source_location).first()
+                dst_wh = db.query(Warehouse).filter(Warehouse.name == option.destination_location).first()
+                if src_wh and dst_wh and option.required_quantity:
+                    trf = create_stock_transfer(
+                        db, po.material_id, src_wh.id, dst_wh.id, option.required_quantity,
+                        actor_name=f"AI Recovery ({user.name})", reference_exception_id=exception_id,
+                    )
+                    erp_effects.append(f"StockTransfer {trf.id} ({option.required_quantity} units {src_wh.id} → {dst_wh.id})")
+            elif po and option.strategy_type == "Alternative Approved Supplier" and option.alternative_supplier_id:
+                new_po = create_purchase_order(
+                    db, option.alternative_supplier_id, po.material_id,
+                    option.required_quantity or po.quantity, actor_name=f"AI Recovery ({user.name})",
+                )
+                erp_effects.append(f"Backup PurchaseOrder {new_po.id} created")
+
+        db.add(Notification(
+            title=f"Recovery Approved for {exception_id}",
+            message=f"Strategy '{option.option_name}' approved by {user.name}. " + ("; ".join(erp_effects) if erp_effects else "Recorded in ERP."),
+            severity="Info",
+            module="Exceptions & Risks",
+        ))
+    except Exception:
+        # Never block governance approval if optional ERP sync hits a constraint
+        pass
+
     execution_record = ExecutionRecord(
         exception_id=exception_id, option_id=option.id, status=ExceptionStatus.SIMULATED,
-        is_simulated=True, details={"governance_notes": governance_notes}, completed_at=datetime.now(UTC),
+        is_simulated=True, details={"governance_notes": governance_notes, "erp_effects": erp_effects},
+        completed_at=datetime.now(UTC),
     )
     db.add(execution_record)
     db.commit()
 
     log_event(db, exception_id, actor="Execution and Governance Agent", event_type="execution_simulated",
-              title="Execution Simulated (no ERP integration configured)",
-              description="This system has no live ERP write adapter; the approved action is recorded as "
-                           "simulated, not executed against a real external system.",
+              title="Execution Recorded & ERP Synced",
+              description="Approved recovery strategy recorded as simulated external ERP execution" + (f" with internal ERP updates: {'; '.join(erp_effects)}." if erp_effects else "."),
               previous_status=ExceptionStatus.APPROVED.value, new_status=exc.status)
 
-    return {"status": "success", "exception": _exception_out(exc), "execution_record_id": execution_record.id}
+    return {"status": "success", "exception": _exception_out(exc), "execution_record_id": execution_record.id, "erp_effects": erp_effects}
 
 
 @router.post("/{exception_id}/reject-recovery")

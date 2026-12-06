@@ -62,6 +62,9 @@ class Supplier(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("SUP"))
     name: Mapped[str] = mapped_column(String, nullable=False)
     region: Mapped[str] = mapped_column(String, nullable=True)
+    contact_email: Mapped[str] = mapped_column(String, nullable=True)
+    payment_terms_days: Mapped[int] = mapped_column(Integer, default=30)
+    outstanding_payable: Mapped[float] = mapped_column(Float, default=0.0)
     status: Mapped[str] = mapped_column(String, default="Active")
     lead_time_days: Mapped[int] = mapped_column(Integer, default=0)
     reliability_score: Mapped[float] = mapped_column(Float, default=100.0)
@@ -76,7 +79,13 @@ class Material(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("MAT"))
     sku: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    category: Mapped[str] = mapped_column(String, default="Electronics")
+    brand: Mapped[str] = mapped_column(String, default="Generic")
     unit: Mapped[str] = mapped_column(String, default="unit")
+    unit_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    wholesale_price: Mapped[float] = mapped_column(Float, default=0.0)
+    gst_rate: Mapped[float] = mapped_column(Float, default=18.0)
+    is_dead_stock: Mapped[bool] = mapped_column(Boolean, default=False)
     is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
@@ -96,11 +105,19 @@ class Inventory(Base):
     material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), nullable=False)
     warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
     current_stock: Mapped[int] = mapped_column(Integer, default=0)
+    reserved_stock: Mapped[int] = mapped_column(Integer, default=0)
+    incoming_stock: Mapped[int] = mapped_column(Integer, default=0)
     reorder_point: Mapped[int] = mapped_column(Integer, default=0)
+    rack_bin: Mapped[str] = mapped_column(String, nullable=True)
+    batch_number: Mapped[str] = mapped_column(String, nullable=True)
     is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
 
     material: Mapped["Material"] = relationship()
     warehouse: Mapped["Warehouse"] = relationship()
+
+    @property
+    def available_stock(self) -> int:
+        return max(0, self.current_stock - (self.reserved_stock or 0))
 
     @property
     def status(self) -> str:
@@ -110,6 +127,8 @@ class Inventory(Base):
             return "Critical"
         if self.current_stock < self.reorder_point:
             return "Low Stock"
+        if self.reorder_point > 0 and self.current_stock > self.reorder_point * 3:
+            return "Overstock"
         return "Healthy"
 
 
@@ -262,7 +281,7 @@ class AuditLogEntry(Base):
     __tablename__ = "audit_log_entries"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("EVT"))
-    exception_id: Mapped[str] = mapped_column(ForeignKey("exceptions.id"), nullable=False)
+    exception_id: Mapped[str] = mapped_column(ForeignKey("exceptions.id"), nullable=True)
     actor: Mapped[str] = mapped_column(String, nullable=False)
     event_type: Mapped[str] = mapped_column(String, nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
@@ -273,3 +292,155 @@ class AuditLogEntry(Base):
     new_status: Mapped[str] = mapped_column(String, nullable=True)
     metadata_json: Mapped[dict] = mapped_column(JSON, default=dict)
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+# --- Wholesale ERP Models ---
+
+class Customer(Base):
+    __tablename__ = "customers"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("CUS"))
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    gstin: Mapped[str] = mapped_column(String, nullable=True)
+    city: Mapped[str] = mapped_column(String, nullable=True)
+    contact_email: Mapped[str] = mapped_column(String, nullable=True)
+    phone: Mapped[str] = mapped_column(String, nullable=True)
+    credit_limit: Mapped[float] = mapped_column(Float, default=500000.0)
+    payment_terms_days: Mapped[int] = mapped_column(Integer, default=30)
+    outstanding_balance: Mapped[float] = mapped_column(Float, default=0.0)
+    segment: Mapped[str] = mapped_column(String, default="Regular")
+    is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SalesOrder(Base):
+    __tablename__ = "sales_orders"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("SO"))
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id"), nullable=False)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String, default="Confirmed")
+    payment_terms_days: Mapped[int] = mapped_column(Integer, default=30)
+    subtotal: Mapped[float] = mapped_column(Float, default=0.0)
+    gst_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    total_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    customer: Mapped["Customer"] = relationship()
+    warehouse: Mapped["Warehouse"] = relationship()
+    items: Mapped[list["SalesOrderItem"]] = relationship(back_populates="sales_order", cascade="all, delete-orphan")
+
+
+class SalesOrderItem(Base):
+    __tablename__ = "sales_order_items"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("SOI"))
+    sales_order_id: Mapped[str] = mapped_column(ForeignKey("sales_orders.id"), nullable=False)
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    unit_price: Mapped[float] = mapped_column(Float, nullable=False)
+    discount_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    line_total: Mapped[float] = mapped_column(Float, nullable=False)
+
+    sales_order: Mapped["SalesOrder"] = relationship(back_populates="items")
+    material: Mapped["Material"] = relationship()
+
+
+class SalesInvoice(Base):
+    __tablename__ = "sales_invoices"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("INV-S"))
+    sales_order_id: Mapped[str] = mapped_column(ForeignKey("sales_orders.id"), nullable=False)
+    customer_id: Mapped[str] = mapped_column(ForeignKey("customers.id"), nullable=False)
+    invoice_number: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    subtotal: Mapped[float] = mapped_column(Float, default=0.0)
+    gst_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    total_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    paid_amount: Mapped[float] = mapped_column(Float, default=0.0)
+    due_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String, default="Unpaid")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    customer: Mapped["Customer"] = relationship()
+    sales_order: Mapped["SalesOrder"] = relationship()
+
+
+class GoodsReceiptNote(Base):
+    __tablename__ = "goods_receipt_notes"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("GRN"))
+    purchase_order_id: Mapped[str] = mapped_column(ForeignKey("purchase_orders.id"), nullable=False)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
+    received_qty: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String, default="Received")
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    purchase_order: Mapped["PurchaseOrder"] = relationship()
+    warehouse: Mapped["Warehouse"] = relationship()
+
+
+class DeliveryOrder(Base):
+    __tablename__ = "delivery_orders"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("DEL"))
+    sales_order_id: Mapped[str] = mapped_column(ForeignKey("sales_orders.id"), nullable=False)
+    warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
+    vehicle_number: Mapped[str] = mapped_column(String, nullable=True)
+    driver_name: Mapped[str] = mapped_column(String, nullable=True)
+    route: Mapped[str] = mapped_column(String, nullable=True)
+    status: Mapped[str] = mapped_column(String, default="Packed")
+    freight_cost: Mapped[float] = mapped_column(Float, default=0.0)
+    pod_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    dispatched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    sales_order: Mapped["SalesOrder"] = relationship()
+    warehouse: Mapped["Warehouse"] = relationship()
+
+
+class StockTransfer(Base):
+    __tablename__ = "stock_transfers"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("TRF"))
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), nullable=False)
+    from_warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
+    to_warehouse_id: Mapped[str] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String, default="Completed")
+    reference_exception_id: Mapped[str] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    material: Mapped["Material"] = relationship()
+    from_warehouse: Mapped["Warehouse"] = relationship(foreign_keys=[from_warehouse_id])
+    to_warehouse: Mapped["Warehouse"] = relationship(foreign_keys=[to_warehouse_id])
+
+
+class LedgerEntry(Base):
+    __tablename__ = "ledger_entries"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("LED"))
+    entry_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    account_code: Mapped[str] = mapped_column(String, nullable=False)
+    account_name: Mapped[str] = mapped_column(String, nullable=False)
+    entry_type: Mapped[str] = mapped_column(String, nullable=False)  # Debit | Credit
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    reference_type: Mapped[str] = mapped_column(String, nullable=True)
+    reference_id: Mapped[str] = mapped_column(String, nullable=True)
+    description: Mapped[str] = mapped_column(Text, nullable=True)
+    is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("NTF"))
+    title: Mapped[str] = mapped_column(String, nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    severity: Mapped[str] = mapped_column(String, default="Info")  # Info | Warning | Critical
+    module: Mapped[str] = mapped_column(String, default="Inventory")
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

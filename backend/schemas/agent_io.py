@@ -38,3 +38,21 @@ class ExecutionRecommendation(BaseModel):
     recommended_option_name: str
     rationale: str
     governance_notes: list[str] = Field(default_factory=list)
+
+
+class ActionStep(BaseModel):
+    tool: str
+    params: dict = Field(default_factory=dict)
+
+
+class DynamicActionPlan(BaseModel):
+    option_name: str
+    strategy_type: str
+    service_impact: str
+    recommendation_explanation: str
+    risks: list[str] = Field(default_factory=list)
+    action_steps: list[ActionStep] = Field(default_factory=list)
+
+
+class DynamicPlanBatch(BaseModel):
+    plans: list[DynamicActionPlan]
