@@ -20,7 +20,7 @@ export default function ExceptionDetailPage() {
   const [loading, setLoading] = useState(true);
   const [notFoundError, setNotFoundError] = useState(false);
 
-  useEffect(() => {
+  const loadAll = React.useCallback(() => {
     if (!exceptionId) return;
     Promise.all([
       fetchException(exceptionId),
@@ -35,6 +35,10 @@ export default function ExceptionDetailPage() {
       .catch(() => setNotFoundError(true))
       .finally(() => setLoading(false));
   }, [exceptionId]);
+
+  useEffect(() => {
+    loadAll();
+  }, [loadAll]);
 
   if (loading) {
     return <div className="p-10 text-center text-[#B5AF9D]">Loading exception...</div>;
@@ -105,7 +109,7 @@ export default function ExceptionDetailPage() {
         </div>
       </div>
 
-      <ImpactAnalysis exceptionId={exception.id} context={context} exceptionStatus={exception.status} />
+      <ImpactAnalysis exceptionId={exception.id} context={context} exceptionStatus={exception.status} onExceptionUpdated={loadAll} />
 
       <AuditTimeline events={auditHistory} />
     </div>

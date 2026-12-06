@@ -154,3 +154,39 @@ def run_signal_scan(db: Session, actor: str = "Signal Watchdog") -> dict:
         "detected": detected,
         "llm_tokens_used": 0,
     }
+
+
+def verify_exception_resolved(db: Session, exc: Exception_) -> dict:
+    """Closed-loop Watchdog verification: re-checks live ERP thresholds after an
+    approved recovery action executes to confirm whether the underlying signal cleared."""
+    if exc.type == "Warehouse Stockout" or exc.type == "Supplier Delay":
+        if exc.purchase_order and exc.purchase_order.material_id:
+            low_nodes = [
+                i for i in db.query(Inventory).filter(Inventory.material_id == exc.purchase_order.material_id).all()
+                if i.available_stock < i.reorder_point
+            ]
+            if not low_nodes:
+                return {"resolved": True, "signal_active": False, "message": "Watchdog re-scan confirmed: all warehouse stock levels are now above reorder point."}
+            # If at least one transfer happened or stock improved, check primary
+            details = ", ".join(f"{i.warehouse.name}: {i.available_stock}/{i.reorder_point}" for i in low_nodes)
+            return {"resolved": False, "signal_active": True, "message": f"Watchdog re-scan: stock threshold still below reorder point at ({details})."}
+
+    if exc.type == "Customer Credit Risk":
+        risky = [c for c in db.query(Customer).all() if c.credit_limit > 0 and (c.outstanding_balance / c.credit_limit) >= 0.80]
+        if not risky:
+            return {"resolved": True, "signal_active": False, "message": "Watchdog re-scan confirmed: all customers are now below 80% credit utilization."}
+        return {"resolved": False, "signal_active": True, "message": f"Watchdog re-scan: {len(risky)} customer(s) still >= 80% credit utilization."}
+
+    if exc.type == "Dead Stock Lockup":
+        dead = db.query(Material).filter(Material.is_dead_stock == True).all()  # noqa: E712
+        if not dead:
+            return {"resolved": True, "signal_active": False, "message": "Watchdog re-scan confirmed: dead stock SKU cleared/discounted."}
+        return {"resolved": False, "signal_active": True, "message": f"Watchdog re-scan: {len(dead)} dead stock SKU(s) still flagged."}
+
+    if exc.type == "Logistics Delay":
+        packed = db.query(DeliveryOrder).filter(DeliveryOrder.status == "Packed").count()
+        if packed == 0:
+            return {"resolved": True, "signal_active": False, "message": "Watchdog re-scan confirmed: no delivery orders remain stalled in Packed status."}
+        return {"resolved": False, "signal_active": True, "message": f"Watchdog re-scan: {packed} delivery order(s) still awaiting dispatch."}
+
+    return {"resolved": True, "signal_active": False, "message": "Watchdog re-scan completed."}

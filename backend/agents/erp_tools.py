@@ -82,6 +82,9 @@ def gather_full_erp_snapshot(db: Session) -> dict:
 def dispatch_tool_call(db: Session, tool_name: str, params: dict, actor_name: str, reference_exception_id: str | None = None) -> str:
     """Executes one typed ERP action tool against the active SQLAlchemy session (no commit)."""
     if tool_name == "transfer_stock":
+        mat = db.get(Material, params["material_id"])
+        src = db.get(Warehouse, params["from_warehouse_id"])
+        dst = db.get(Warehouse, params["to_warehouse_id"])
         trf = create_stock_transfer(
             db,
             params["material_id"],
@@ -92,9 +95,14 @@ def dispatch_tool_call(db: Session, tool_name: str, params: dict, actor_name: st
             reference_exception_id=reference_exception_id,
             auto_commit=False,
         )
-        return f"Transferred {params['quantity']}x {params['material_id']} ({params['from_warehouse_id']} -> {params['to_warehouse_id']}) [{trf.id}]"
+        m_name = mat.name if mat else params["material_id"]
+        s_name = src.name if src else params["from_warehouse_id"]
+        d_name = dst.name if dst else params["to_warehouse_id"]
+        return f"Transfer {params['quantity']} units of {m_name} from {s_name} to {d_name} (Transfer ID: {trf.id})"
 
     if tool_name == "create_purchase_order":
+        sup = db.get(Supplier, params["supplier_id"])
+        mat = db.get(Material, params["material_id"])
         po = create_purchase_order(
             db,
             params["supplier_id"],
@@ -103,7 +111,9 @@ def dispatch_tool_call(db: Session, tool_name: str, params: dict, actor_name: st
             actor_name=actor_name,
             auto_commit=False,
         )
-        return f"Created PO {po.id} for {params['quantity']}x {params['material_id']} from {params['supplier_id']} (₹{po.total_amount:,.0f})"
+        m_name = mat.name if mat else params["material_id"]
+        sup_name = sup.name if sup else params["supplier_id"]
+        return f"Place Purchase Order {po.id} for {params['quantity']} units of {m_name} with {sup_name} (Total: ₹{po.total_amount:,.0f})"
 
     if tool_name == "apply_promotional_discount":
         mat = db.get(Material, params["material_id"])

@@ -117,6 +117,8 @@ def build_analysis_graph(db: Session, exc: Exception_):
 
     def impact_consolidation(state: GraphState) -> dict:
         from services.calculations import ImpactCalculation
+        from agents.erp_tools import gather_full_erp_snapshot
+
         impact = ImpactCalculation(
             required_quantity=state["shortage_analysis"]["required_quantity"],
             primary_warehouse_id=None,
@@ -126,12 +128,16 @@ def build_analysis_graph(db: Session, exc: Exception_):
             shortage_units=state["shortage_analysis"]["shortage_units"],
             assumptions=state["shortage_analysis"]["assumptions"],
         )
+        po_ctx = state["affected_orders"][0] if state["affected_orders"] else None
         context = {
+            "exception": state["exception_details"],
             "supplier": state["supplier_context"],
-            "purchase_order": state["affected_orders"][0] if state["affected_orders"] else None,
+            "purchase_order": po_ctx,
             "material": state["material_context"],
             "inventory": state["inventory_context"]["rows"],
         }
+        if not po_ctx:
+            context["erp_snapshot"] = gather_full_erp_snapshot(db)
         try:
             narrative, llm_record = context_agent.run(context, impact)
             rec = record("Context Agent — Impact Consolidation", next_order(), AgentExecutionStatus.COMPLETED,
@@ -203,6 +209,7 @@ def build_analysis_graph(db: Session, exc: Exception_):
                         "calculation_reference": {
                             "action_plan": steps,
                             "simulation": sim,
+                            "trade_off_summary": "; ".join(sim.get("state_diff", [])) or "Advisory alert only",
                         },
                         "recommendation_explanation": plan.recommendation_explanation,
                         "trade_off_summary": "; ".join(sim.get("state_diff", [])) or "No DB state change",
@@ -257,6 +264,7 @@ def build_analysis_graph(db: Session, exc: Exception_):
                 calc_ref = dict(o.calculation_reference or {})
                 calc_ref["action_plan"] = steps
                 calc_ref["simulation"] = sim
+                calc_ref["trade_off_summary"] = exp.trade_off_summary if exp else None
                 option_dicts.append({
                     "option_name": o.option_name,
                     "strategy_type": o.strategy_type,

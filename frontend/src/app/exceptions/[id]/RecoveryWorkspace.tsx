@@ -27,11 +27,11 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus, onChan
   const [rejecting, setRejecting] = useState(false);
 
   useEffect(() => {
-    if (exceptionStatus === 'Pending Approval' || exceptionStatus === 'Recommendation Ready' || SETTLED_STATUSES.has(exceptionStatus)) {
+    if (exceptionStatus !== 'Analysis in Progress' && exceptionStatus !== 'Failed') {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(true);
       generateRecoveryOptions(exceptionId)
-        .then((res) => setOptions(res.options))
+        .then((res) => setOptions(res.options || []))
         .catch(() => setError('Failed to load recovery options.'))
         .finally(() => setLoading(false));
     }
@@ -51,9 +51,11 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus, onChan
           <p className={`text-sm mt-1 ${isRejected ? 'text-red-700' : 'text-green-700'}`}>
             {isRejected
               ? 'A planner rejected the proposed recovery option for this exception.'
-              : exceptionStatus === 'Simulated'
-                ? 'This recovery action was approved and recorded as a simulated execution — no live ERP integration exists yet.'
-                : 'A recovery strategy has been approved and recorded for this exception.'}
+              : exceptionStatus === 'Executed'
+                ? 'Recovery actions executed in the ERP and verified by the Signal Watchdog — the underlying threshold breach is now resolved.'
+                : exceptionStatus === 'Simulated'
+                  ? 'Recovery strategy approved and recorded. Check the Audit Timeline below for the Signal Watchdog post-execution verification.'
+                  : 'A recovery strategy has been approved and recorded for this exception.'}
           </p>
         </div>
       </div>
@@ -139,7 +141,12 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus, onChan
                   <span className="text-xs font-bold text-[#B5AF9D] uppercase tracking-wider">{opt.strategy}</span>
                   <h4 className="text-lg font-semibold text-ink mt-1">{opt.title}</h4>
                   {opt.recommendation_explanation && (
-                    <p className="text-sm text-[#6B6657] mt-2">{opt.recommendation_explanation}</p>
+                    <p className="text-sm text-[#6B6657] mt-2 leading-relaxed">{opt.recommendation_explanation}</p>
+                  )}
+                  {opt.trade_off_summary && (
+                    <p className="text-xs text-[#5B4FD6] bg-lavender/30 rounded-lg px-2.5 py-1.5 mt-2">
+                      <strong>Trade-off:</strong> {opt.trade_off_summary}
+                    </p>
                   )}
                 </div>
 
@@ -166,12 +173,25 @@ export default function RecoveryWorkspace({ exceptionId, exceptionStatus, onChan
 
                 <p className="text-sm text-ink mb-3">{opt.service_impact}</p>
 
-                {opt.calculation_reference?.simulation?.state_diff?.length > 0 && (
-                  <div className="bg-[#FAF7EF] border border-[#EAE2D0] rounded-xl p-3 mb-3 text-xs">
+                {opt.calculation_reference?.simulation?.steps_executed?.length > 0 && (
+                  <div className="bg-lavender/40 border border-[#E2DBFA] rounded-xl p-3 mb-2 text-xs">
                     <div className="font-semibold text-[#5B4FD6] mb-1">
-                      PostgreSQL Dry-Run Simulation (Before → After)
+                      ERP Actions That Will Be Executed on Approval
                     </div>
                     <ul className="space-y-0.5 text-ink">
+                      {opt.calculation_reference.simulation.steps_executed.map((s: string, i: number) => (
+                        <li key={i}>{i + 1}. {s}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {opt.calculation_reference?.simulation?.state_diff?.length > 0 && (
+                  <div className="bg-[#FAF7EF] border border-[#EAE2D0] rounded-xl p-3 mb-3 text-xs">
+                    <div className="font-semibold text-ink mb-1">
+                      Expected ERP Outcome (Before → After)
+                    </div>
+                    <ul className="space-y-0.5 text-[#6B6657]">
                       {opt.calculation_reference.simulation.state_diff.map((d: string, i: number) => (
                         <li key={i}>• {d}</li>
                       ))}

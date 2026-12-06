@@ -8,7 +8,7 @@ import AgentExecutionTrace from './AgentExecutionTrace';
 
 import { useRouter } from 'next/navigation';
 
-export default function ImpactAnalysis({ exceptionId, context, exceptionStatus }: { exceptionId: string; context: any; exceptionStatus: string }) {
+export default function ImpactAnalysis({ exceptionId, context, exceptionStatus, onExceptionUpdated }: { exceptionId: string; context: any; exceptionStatus: string; onExceptionUpdated?: () => void }) {
   const router = useRouter();
   const [analyzing, setAnalyzing] = useState(false);
   const [analysis, setAnalysis] = useState<any | null>(null);
@@ -32,6 +32,7 @@ export default function ImpactAnalysis({ exceptionId, context, exceptionStatus }
       const result = await analyzeExceptionImpact(exceptionId);
       setAnalysis(result);
       setTraceKey((k) => k + 1);
+      onExceptionUpdated?.();
       router.refresh();
     } catch (err: unknown) {
       console.error(err);
@@ -199,7 +200,14 @@ export default function ImpactAnalysis({ exceptionId, context, exceptionStatus }
       <AgentExecutionTrace exceptionId={exceptionId} refreshKey={traceKey} />
 
       {analysis && !analyzing && (
-        <RecoveryWorkspace exceptionId={exceptionId} exceptionStatus={exceptionStatus} onChanged={() => setTraceKey((k) => k + 1)} />
+        <RecoveryWorkspace
+          exceptionId={exceptionId}
+          exceptionStatus={exceptionStatus}
+          onChanged={() => {
+            setTraceKey((k) => k + 1);
+            onExceptionUpdated?.();
+          }}
+        />
       )}
     </div>
   );

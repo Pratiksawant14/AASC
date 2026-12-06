@@ -330,6 +330,7 @@ def _option_out(o: RecoveryOption) -> dict:
         "risks": o.risks,
         "calculation_reference": o.calculation_reference,
         "recommendation_explanation": o.recommendation_explanation,
+        "trade_off_summary": (o.calculation_reference or {}).get("trade_off_summary"),
     }
 
 
@@ -455,12 +456,28 @@ async def approve_recovery(
     db.add(execution_record)
     db.commit()
 
-    log_event(db, exception_id, actor="Execution and Governance Agent", event_type="execution_simulated",
-              title="Execution Recorded & ERP Synced",
-              description="Approved recovery strategy recorded as simulated external ERP execution" + (f" with internal ERP updates: {'; '.join(erp_effects)}." if erp_effects else "."),
+    # Closed-loop Signal Watchdog verification: re-check ERP thresholds after applying actions
+    from services.watchdog import verify_exception_resolved
+    verification = verify_exception_resolved(db, exc)
+    if verification["resolved"] and erp_effects:
+        validate_transition(exc.status, ExceptionStatus.EXECUTED.value)
+        exc.status = ExceptionStatus.EXECUTED
+        execution_record.status = ExceptionStatus.EXECUTED
+        execution_record.is_simulated = False
+        db.commit()
+
+    log_event(db, exception_id, actor="Signal Watchdog (Closed-Loop)", event_type="execution_simulated",
+              title="Execution Applied & Watchdog Verified" if verification["resolved"] else "Execution Applied (Signal Still Active)",
+              description=f"{verification['message']}" + (f" Actions: {'; '.join(erp_effects)}." if erp_effects else ""),
               previous_status=ExceptionStatus.APPROVED.value, new_status=exc.status)
 
-    return {"status": "success", "exception": _exception_out(exc), "execution_record_id": execution_record.id, "erp_effects": erp_effects}
+    return {
+        "status": "success",
+        "exception": _exception_out(exc),
+        "execution_record_id": execution_record.id,
+        "erp_effects": erp_effects,
+        "verification": verification,
+    }
 
 
 @router.post("/{exception_id}/reject-recovery")

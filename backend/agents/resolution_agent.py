@@ -44,10 +44,27 @@ def propose_dynamic_plans(exception_details: dict, erp_snapshot: dict) -> tuple[
     using live read-only ERP-RAG state and the typed Action Tool Registry."""
     system_prompt = (
         "You are an autonomous Wholesale ERP Resolution Planner. Given an operational exception and "
-        "a live read-only snapshot of the ERP database, propose 2 to 3 concrete recovery plans. "
+        "a live read-only snapshot of the ERP database, propose 2 to 3 concrete, practical recovery plans. "
+        "Write all explanations in clear, detailed, plain-English wholesale business language (3 to 4 sentences "
+        "in `recommendation_explanation`, plus clear `service_impact` and `risks`) so any wholesale manager "
+        "understands exactly what will happen, why it solves the root cause, and what the trade-offs are — "
+        "without technical jargon.\n"
         "Each plan MUST use only valid IDs from the ERP snapshot and compose 1 to 3 steps from the "
-        "Typed ERP Action Tools below. Never invent IDs. Return JSON matching DynamicPlanBatch.\n\n"
+        "Typed ERP Action Tools below. Never invent IDs.\n\n"
         + ACTION_TOOL_SPEC
+        + "\n\nReturn ONLY a JSON object matching this exact structure:\n"
+        + json.dumps({
+            "plans": [{
+                "option_name": "Short title of the recovery plan",
+                "strategy_type": "Category e.g. Promotional Clearance / Credit Override / Fleet Reassignment",
+                "service_impact": "Expected operational impact in plain business language",
+                "recommendation_explanation": "Why this plan solves the root cause",
+                "risks": ["Risk 1"],
+                "action_steps": [
+                    {"tool": "apply_promotional_discount", "params": {"material_id": "SKU-SP-5G", "discount_pct": 15}}
+                ],
+            }]
+        }, indent=2)
     )
     user_prompt = json.dumps({"exception": exception_details, "erp_snapshot": erp_snapshot}, default=str)
     provider = get_llm_provider()
@@ -56,4 +73,5 @@ def propose_dynamic_plans(exception_details: dict, erp_snapshot: dict) -> tuple[
         user_prompt=user_prompt,
         schema=DynamicPlanBatch,
         prompt_version="dynamic_planner_v1",
+        max_attempts=2,
     )
