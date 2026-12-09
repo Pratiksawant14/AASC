@@ -299,6 +299,24 @@ export async function createGeneralException(data: any) {
   return res.json();
 }
 
+export async function fetchCausalGraph() {
+  const res = await apiFetch('/erp/decision-intelligence/causal-graph');
+  if (!res.ok) throw new Error('Failed to fetch causal graph');
+  return res.json();
+}
+
+export async function fetchCashForecast() {
+  const res = await apiFetch('/erp/finance/cash-forecast');
+  if (!res.ok) throw new Error('Failed to fetch cash forecast');
+  return res.json();
+}
+
+export async function fetchDecisionPortfolio(conservative: boolean = false) {
+  const res = await apiFetch(`/erp/decision-intelligence/portfolio?conservative=${conservative}`);
+  if (!res.ok) throw new Error('Failed to fetch decision portfolio');
+  return res.json();
+}
+
 export async function fetchMe() {
   const res = await apiFetch('/auth/me');
   if (!res.ok) throw new Error('Failed to fetch current user');

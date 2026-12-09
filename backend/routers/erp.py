@@ -439,3 +439,68 @@ async def list_all_audit_logs(db: Session = Depends(get_db), _user: User = Depen
 async def run_watchdog_scan(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from services.watchdog import run_signal_scan
     return run_signal_scan(db, actor=f"Watchdog ({user.name})")
+
+
+@router.get("/decision-intelligence/causal-graph")
+async def get_causal_graph(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    from db.models import Exception_, ExceptionLink
+    from services.causal_engine import build_causal_links, score_exceptions
+    build_causal_links(db)
+    score_exceptions(db)
+    db.commit()
+    links = db.query(ExceptionLink).all()
+    excs = {e.id: e for e in db.query(Exception_).all()}
+    return {
+        "links": [
+            {
+                "id": l.id,
+                "parent_id": l.parent_exception_id,
+                "parent_title": excs[l.parent_exception_id].title if l.parent_exception_id in excs else l.parent_exception_id,
+                "child_id": l.child_exception_id,
+                "child_title": excs[l.child_exception_id].title if l.child_exception_id in excs else l.child_exception_id,
+                "relationship_type": l.relationship_type,
+                "reason": l.reason,
+            }
+            for l in links
+        ]
+    }
+
+
+@router.get("/finance/cash-forecast")
+async def get_cash_forecast(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    from services.cash_forecast import build_cash_forecast
+    return build_cash_forecast(db)
+
+
+@router.get("/decision-intelligence/portfolio")
+async def get_decision_portfolio(
+    conservative: bool = False, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+):
+    from services.portfolio_optimizer import optimize_working_capital_portfolio
+    return optimize_working_capital_portfolio(db, conservative=conservative)
+
+
+class OutcomeIn(BaseModel):
+    entity_type: str
+    entity_id: str
+    metric_name: str
+    predicted_value: float
+    actual_value: float
+    exception_id: str | None = None
+
+
+@router.get("/decision-intelligence/economics")
+async def get_economics(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
+    from services.electronics_economics import evaluate_economics
+    return evaluate_economics(db)
+
+
+@router.post("/decision-intelligence/outcomes")
+async def post_outcome(
+    data: OutcomeIn, db: Session = Depends(get_db), _user: User = Depends(get_current_user)
+):
+    from services.electronics_economics import record_and_calibrate_outcome
+    return record_and_calibrate_outcome(
+        db, data.entity_type, data.entity_id, data.metric_name,
+        data.predicted_value, data.actual_value, data.exception_id,
+    )

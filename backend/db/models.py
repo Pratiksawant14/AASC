@@ -85,6 +85,8 @@ class Material(Base):
     unit_cost: Mapped[float] = mapped_column(Float, default=0.0)
     wholesale_price: Mapped[float] = mapped_column(Float, default=0.0)
     gst_rate: Mapped[float] = mapped_column(Float, default=18.0)
+    market_price: Mapped[float] = mapped_column(Float, nullable=True)
+    monthly_depreciation_rate: Mapped[float] = mapped_column(Float, default=0.03)
     is_dead_stock: Mapped[bool] = mapped_column(Boolean, default=False)
     is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
 
@@ -168,6 +170,8 @@ class Exception_(Base):
     created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+    financial_exposure_inr: Mapped[float] = mapped_column(Float, default=0.0)
+    impact_score: Mapped[float] = mapped_column(Float, default=0.0)
     is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
 
     supplier: Mapped["Supplier"] = relationship()
@@ -190,6 +194,8 @@ class ImpactAnalysis(Base):
     llm_provider: Mapped[str] = mapped_column(String, nullable=True)
     llm_model: Mapped[str] = mapped_column(String, nullable=True)
     prompt_version: Mapped[str] = mapped_column(String, nullable=True)
+    is_stale: Mapped[bool] = mapped_column(Boolean, default=False)
+    staleness_reason: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
@@ -216,6 +222,8 @@ class RecoveryOption(Base):
     llm_provider: Mapped[str] = mapped_column(String, nullable=True)
     llm_model: Mapped[str] = mapped_column(String, nullable=True)
     prompt_version: Mapped[str] = mapped_column(String, nullable=True)
+    is_stale: Mapped[bool] = mapped_column(Boolean, default=False)
+    staleness_reason: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
@@ -309,6 +317,7 @@ class Customer(Base):
     payment_terms_days: Mapped[int] = mapped_column(Integer, default=30)
     outstanding_balance: Mapped[float] = mapped_column(Float, default=0.0)
     segment: Mapped[str] = mapped_column(String, default="Regular")
+    on_time_payment_prob: Mapped[float] = mapped_column(Float, default=0.80)
     is_sample_data: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
@@ -444,3 +453,41 @@ class Notification(Base):
     module: Mapped[str] = mapped_column(String, default="Inventory")
     is_read: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ExceptionLink(Base):
+    __tablename__ = "exception_links"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("LNK"))
+    parent_exception_id: Mapped[str] = mapped_column(ForeignKey("exceptions.id"), nullable=False)
+    child_exception_id: Mapped[str] = mapped_column(ForeignKey("exceptions.id"), nullable=False)
+    relationship_type: Mapped[str] = mapped_column(String, default="verified_causal")  # verified_causal | suspected_correlation
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class SupplierIncentive(Base):
+    __tablename__ = "supplier_incentives"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("INC"))
+    supplier_id: Mapped[str] = mapped_column(ForeignKey("suppliers.id"), nullable=False)
+    material_id: Mapped[str] = mapped_column(ForeignKey("materials.id"), nullable=True)
+    incentive_type: Mapped[str] = mapped_column(String, nullable=False)  # Rebate | PriceProtection | EarlyPay
+    reward_pct: Mapped[float] = mapped_column(Float, default=0.0)
+    min_qty: Mapped[int] = mapped_column(Integer, default=0)
+    expiry_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=True)
+    claimed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class OutcomeTracking(Base):
+    __tablename__ = "outcome_tracking"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=lambda: _id("OUT"))
+    exception_id: Mapped[str] = mapped_column(String, nullable=True)
+    entity_type: Mapped[str] = mapped_column(String, nullable=False)  # Customer | Supplier | SKU
+    entity_id: Mapped[str] = mapped_column(String, nullable=False)
+    metric_name: Mapped[str] = mapped_column(String, nullable=False)
+    predicted_value: Mapped[float] = mapped_column(Float, nullable=False)
+    actual_value: Mapped[float] = mapped_column(Float, nullable=False)
+    variance: Mapped[float] = mapped_column(Float, nullable=False)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

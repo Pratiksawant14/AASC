@@ -38,6 +38,8 @@ def _exception_out(exc: Exception_) -> dict:
         "selected_option_id": exc.selected_option_id,
         "created_at": exc.created_at.isoformat() if exc.created_at else None,
         "updated_at": exc.updated_at.isoformat() if exc.updated_at else None,
+        "financial_exposure_inr": exc.financial_exposure_inr or 0.0,
+        "impact_score": exc.impact_score or 0.0,
         "is_sample_data": exc.is_sample_data,
     }
 
@@ -74,7 +76,7 @@ class GeneralExceptionCreate(BaseModel):
 
 @router.get("/")
 async def list_exceptions(db: Session = Depends(get_db), _user: User = Depends(get_current_user)):
-    return [_exception_out(e) for e in db.query(Exception_).order_by(Exception_.created_at.desc()).all()]
+    return [_exception_out(e) for e in db.query(Exception_).order_by(Exception_.impact_score.desc(), Exception_.created_at.desc()).all()]
 
 
 @router.get("/{exception_id}")
@@ -331,6 +333,8 @@ def _option_out(o: RecoveryOption) -> dict:
         "calculation_reference": o.calculation_reference,
         "recommendation_explanation": o.recommendation_explanation,
         "trade_off_summary": (o.calculation_reference or {}).get("trade_off_summary"),
+        "is_stale": bool(o.is_stale),
+        "staleness_reason": o.staleness_reason,
     }
 
 

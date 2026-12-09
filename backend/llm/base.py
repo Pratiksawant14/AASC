@@ -80,12 +80,14 @@ class LLMProvider(ABC):
                 if attempt >= max_attempts:
                     raise LLMInvalidResponseError(
                         f"{self.name} response did not match schema {schema.__name__} "
-                        f"after {attempt} attempt(s): {exc}. Raw output: {raw[:500]}"
+                        f"after {attempt} attempt(s): {exc}. Raw output: {(raw or '')[:500]}"
                     ) from exc
         raise LLMInvalidResponseError(str(last_error))
 
 
-def _extract_json(text: str) -> dict:
+def _extract_json(text: str | None) -> dict:
+    if not text:
+        raise ValueError("Empty response from LLM provider")
     text = text.strip()
     try:
         return json.loads(text)

@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { fetchExceptions, runWatchdogScan } from '@/lib/api';
 import { DataTable } from '@/components/ui/DataTable';
 
-const TERMINAL_STATUSES = new Set(['Executed', 'Rejected', 'Cancelled', 'Failed']);
+const TERMINAL_STATUSES = new Set(['Executed', 'Simulated', 'Rejected', 'Cancelled', 'Failed']);
 
 function statusClasses(status: string) {
   if (status === 'Pending Approval' || status === 'Analysis in Progress') return 'bg-amber-100 text-amber-800';
@@ -21,6 +21,7 @@ export default function ExceptionsPage() {
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<string>('All');
 
   const load = () => {
     setLoading(true);
@@ -85,8 +86,20 @@ export default function ExceptionsPage() {
     { header: "Created", accessorKey: "created_at", cell: (item: any) => new Date(item.created_at).toLocaleDateString() },
   ];
 
-  const activeCount = exceptions.filter((e: any) => !TERMINAL_STATUSES.has(e.status)).length;
-  const criticalCount = exceptions.filter((e: any) => e.severity.toLowerCase() === 'high' || e.severity.toLowerCase() === 'critical').length;
+  const activeExceptions = exceptions.filter((e: any) => !TERMINAL_STATUSES.has(e.status));
+  const activeCount = activeExceptions.length;
+  const criticalCount = activeExceptions.filter(
+    (e: any) => e.severity?.toLowerCase() === 'high' || e.severity?.toLowerCase() === 'critical'
+  ).length;
+  const draftCount = exceptions.filter((e: any) => e.status === 'Draft').length;
+  const simulatedCount = exceptions.filter((e: any) => e.status === 'Simulated').length;
+  const executedCount = exceptions.filter((e: any) => e.status === 'Executed').length;
+
+  const filteredExceptions = exceptions.filter((e: any) => {
+    if (statusFilter === 'All') return true;
+    if (statusFilter === 'Active') return !TERMINAL_STATUSES.has(e.status);
+    return e.status === statusFilter;
+  });
 
   return (
     <div className="space-y-6">
@@ -118,15 +131,43 @@ export default function ExceptionsPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-[#EAE2D0]">
-          <div className="text-sm font-medium text-[#B5AF9D]">Active Exceptions</div>
+          <div className="text-sm font-medium text-[#B5AF9D]">Remaining Active</div>
           <div className="mt-1 text-2xl font-semibold text-ink">{activeCount}</div>
         </div>
         <div className="bg-white p-5 rounded-2xl border border-[#EAE2D0]">
-          <div className="text-sm font-medium text-[#B5AF9D]">Critical / High</div>
+          <div className="text-sm font-medium text-[#B5AF9D]">Critical / High (Active)</div>
           <div className="mt-1 text-2xl font-semibold text-red-500">{criticalCount}</div>
         </div>
+        <div className="bg-white p-5 rounded-2xl border border-[#EAE2D0]">
+          <div className="text-sm font-medium text-[#B5AF9D]">Draft</div>
+          <div className="mt-1 text-2xl font-semibold text-[#6B6657]">{draftCount}</div>
+        </div>
+        <div className="bg-white p-5 rounded-2xl border border-[#EAE2D0]">
+          <div className="text-sm font-medium text-[#B5AF9D]">Simulated</div>
+          <div className="mt-1 text-2xl font-semibold text-amber-600">{simulatedCount}</div>
+        </div>
+        <div className="bg-white p-5 rounded-2xl border border-[#EAE2D0]">
+          <div className="text-sm font-medium text-[#B5AF9D]">Executed</div>
+          <div className="mt-1 text-2xl font-semibold text-emerald-600">{executedCount}</div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {['All', 'Active', 'Draft', 'Pending Approval', 'Simulated', 'Executed'].map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setStatusFilter(tab)}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors ${
+              statusFilter === tab
+                ? 'bg-ink text-white'
+                : 'bg-white text-[#6B6657] border border-[#EAE2D0] hover:bg-[#FAF7EF]'
+            }`}
+          >
+            {tab === 'Active' ? 'Remaining Active' : tab}
+          </button>
+        ))}
       </div>
 
       {loading ? (
@@ -134,7 +175,7 @@ export default function ExceptionsPage() {
       ) : error ? (
         <div className="bg-red-50 border border-red-200 text-red-600 p-4 rounded-2xl">{error}</div>
       ) : (
-        <DataTable data={exceptions} columns={columns} keyExtractor={(item) => item.id} />
+        <DataTable data={filteredExceptions} columns={columns} keyExtractor={(item) => item.id} />
       )}
     </div>
   );
